@@ -25,12 +25,14 @@ stages: [build, link, test]
 # Variables available to every job (and to the shell as environment variables).
 variables:
   # The programs built for Linux: the test suite, the example servers the e2e
-  # checks talk to, the e2e client, and the `Log` checks' program (which
-  # scripts/run_net_tests.sh runs from next to net_tests).
+  # checks talk to, the e2e client, the `Log` checks' program (which
+  # scripts/run_net_tests.sh runs from next to net_tests), and the compiler
+  # bug reproduction (see the specialization-bug job).
   LINUX_PROGRAMS: >-
     examples/net_tests examples/tcp_echo_concurrent examples/udp_echo_server
     examples/line_server examples/chat_server tests/e2e tests/resolve_deadline
     tests/log tests/noise tests/stdin tests/select_idle tests/fd_reuse tests/signals
+    tests/specialization_bug
   # Keep Cargo's downloads inside the project directory so `cache` can save them.
   CARGO_HOME: $CI_PROJECT_DIR/.cargo-home
 
@@ -146,6 +148,38 @@ suite-glibc:
   image: $IMAGE
   script:
     - scripts/run_net_tests.sh target/linux/${ARCH}glibc/net_tests
+
+# The reproduction of a Roc 0.1.0-RC2 miscompile (tests/specialization_bug),
+# built like every other program (`--opt=speed`), on each CPU and C library:
+# it prints "BUG" and fails where the compiler still has the bug, and passes
+# once a fixed compiler is pinned. Allowed to fail meanwhile, so it reports
+# without adding a failure of its own: the suite jobs fail on the same bug.
+# Make it required (drop allow_failure) once it passes everywhere.
+specialization-bug:
+  stage: test
+  allow_failure: true
+  parallel:
+    matrix:
+      - ARCH: arm64
+        RUNNER: saas-linux-small-arm64
+        LIBC: musl
+        IMAGE: alpine:3
+      - ARCH: arm64
+        RUNNER: saas-linux-small-arm64
+        LIBC: glibc
+        IMAGE: rockylinux/rockylinux:9-minimal
+      - ARCH: x64
+        RUNNER: saas-linux-small-amd64
+        LIBC: musl
+        IMAGE: alpine:3
+      - ARCH: x64
+        RUNNER: saas-linux-small-amd64
+        LIBC: glibc
+        IMAGE: rockylinux/rockylinux:9-minimal
+  tags: [$RUNNER]
+  image: $IMAGE
+  script:
+    - target/linux/${ARCH}${LIBC}/specialization_bug
 
 # The e2e checks (then the resolver-deadline checks), with the example
 # servers in the background of the same job

@@ -166,7 +166,7 @@ test: (build-example "net_tests") build-log-tests build-noise-tests build-stdin-
     # Packages' tests that need the platform (packages/NAME/tests/main.roc).
     for app in packages/*/tests/main.roc; do echo "== $app"; roc "$app" || exit 1; done
 
-linux_programs := "examples/net_tests examples/tcp_echo_concurrent examples/udp_echo_server examples/line_server examples/chat_server tests/e2e tests/resolve_deadline tests/log tests/noise tests/stdin tests/select_idle tests/fd_reuse tests/signals"
+linux_programs := "examples/net_tests examples/tcp_echo_concurrent examples/udp_echo_server examples/line_server examples/chat_server tests/e2e tests/resolve_deadline tests/log tests/noise tests/stdin tests/select_idle tests/fd_reuse tests/signals tests/specialization_bug"
 
 # Build the Noise test vectors' program (tests/noise) next to net_tests, where
 # scripts/run_net_tests.sh finds it
