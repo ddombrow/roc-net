@@ -15,6 +15,11 @@ address, and then a crash freeing it (`roc_llvm_rc_decref`).
 just specialization-bug        # build and run main.roc in every mode
 ```
 
+`standalone/` reproduces it on a separate minimal platform (pretend sockets,
+and a host that stores a boxed closure and hands it back), with none of
+roc-net's code: see `standalone/README.md`, or run
+`just specialization-bug-standalone`.
+
 ## Results (Linux x86-64, static PIE musl)
 
 | Build                         | Result (3 runs each) |

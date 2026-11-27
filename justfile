@@ -216,6 +216,26 @@ specialization-bug: build
     done
     exit $status
 
+# The same, on tests/specialization_bug/standalone: a minimal platform with none of roc-net's code
+specialization-bug-standalone:
+    #!/usr/bin/env bash
+    set -uo pipefail
+    cd tests/specialization_bug/standalone
+    ./build.sh >/dev/null || exit 1
+    out=$(mktemp -d)/repro
+    status=0
+    for opt in "--opt=speed" "--opt=speed --specialize=no" "--opt=size" "--opt=dev" "--opt=interpreter"; do
+        roc build $opt app/main.roc --output=$out >/dev/null 2>&1 || { echo "$opt: build failed"; status=1; continue; }
+        if result=$($out 2>&1); then
+            printf '%-30s ok\n' "$opt"
+        else
+            printf '%-30s %s\n' "$opt" "$result"
+            status=1
+        fi
+    done
+    rm -r "$(dirname "$out")"
+    exit $status
+
 # Build the `Log` test program (tests/log) next to net_tests, where
 # scripts/run_net_tests.sh finds it
 build-log-tests: build
