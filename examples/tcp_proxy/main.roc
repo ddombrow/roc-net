@@ -43,7 +43,7 @@ main! = |args| {
 ## request, close its side, and still read the reply. On an error, abort
 ## both, which also ends the other direction's wait: aborting (a reset), not
 ## closing, so a peer never mistakes a cut-off stream for a complete one.
-pipe! : Tcp.Stream, Tcp.Stream => Try({}, _)
+pipe! : Tcp.Conn, Tcp.Conn => Try({}, _)
 pipe! = |from, to| {
 	result = copy!(from, to)
 	match result {

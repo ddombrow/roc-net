@@ -310,7 +310,7 @@ chosen per operation and documented.
 
 ### Shared stream methods
 
-Every stream type (`Tcp.Stream`, `Unix.Stream`) provides these, with its
+Every stream type (`Tcp.Conn`, `Unix.Conn`) provides these, with its
 module's error tag (`TcpErr(IOErr)`, `UnixErr(IOErr)`):
 
 ```roc

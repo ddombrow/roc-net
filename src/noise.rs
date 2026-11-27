@@ -1,4 +1,4 @@
-//! `Noise.Stream`: Noise transport messages over a TCP or Unix stream, after
+//! `Noise.Conn`: Noise transport messages over a TCP or Unix stream, after
 //! a handshake done in Roc (platform/Noise.roc) hands over its cipher states.
 //!
 //! Each transport message is a frame: a 2-byte big-endian length, then that

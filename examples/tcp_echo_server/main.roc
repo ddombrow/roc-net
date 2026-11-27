@@ -44,7 +44,7 @@ main! = |args| {
 	Ok({})
 }
 
-echo! : Tcp.Stream => Try({}, _)
+echo! : Tcp.Conn => Try({}, _)
 echo! = |stream| {
 	var $open = True
 	while $open {

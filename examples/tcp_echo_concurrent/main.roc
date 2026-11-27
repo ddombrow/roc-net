@@ -26,7 +26,7 @@ main! = |args| {
 	}
 }
 
-echo! : Tcp.Stream => Try({}, _)
+echo! : Tcp.Conn => Try({}, _)
 echo! = |stream| {
 	while True {
 		bytes = stream.read!(4096)?

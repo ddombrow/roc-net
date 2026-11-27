@@ -125,7 +125,7 @@ Full reference: run `just docs` and open `target/docs/index.html`. In brief:
     `.with_timeout(...)`, for `Tcp.connect_with!`
   - `Tcp.Listener`: `accept!`, `local_addr!`, `close!` (stop taking
     connections now, for a server shutting down; also on `Unix` and `Tls`)
-  - `Tcp.Stream`: `read!`, `read_into!`, `read_append!`, `write!`, `write_str!`, `shutdown!`, `close!`,
+  - `Tcp.Conn`: `read!`, `read_into!`, `read_append!`, `write!`, `write_str!`, `shutdown!`, `close!`,
     `set_read_timeout!`, `set_write_timeout!`, `set_nodelay!`, `set_keepalive!`,
     `set_recv_buffer_size!`, `set_send_buffer_size!` (and getters), `local_addr!`, `peer_addr!`
   - `read_into!(buf, max)` reuses `buf`'s memory for what arrives (no new
@@ -135,12 +135,12 @@ Full reference: run `just docs` and open `target/docs/index.html`. In brief:
     `Err(TcpErr(ConnectionRefused))` or `Err(TcpErr(TimedOut))`.
 - `Unix.listen!`, `Unix.connect!` (`connect_timeout!`): Unix domain stream sockets on a file path
   - `Unix.Listener`: `accept!`, `local_addr!`; deletes its socket file when it closes
-  - `Unix.Stream`: the same methods as `Tcp.Stream` except `set_nodelay!` and
+  - `Unix.Conn`: the same methods as `Tcp.Conn` except `set_nodelay!` and
     `set_keepalive!`, plus `peer_credentials!` (the peer's user, group and
     process ids)
   - Errors are `UnixErr(IOErr)`.
 - `Tls.connect!`, `Tls.connect_with!`, `Tls.listen!`: TLS over TCP (rustls)
-  - `Tls.Stream`: the same methods as `Tcp.Stream`, plus `ignore_unexpected_eof!`
+  - `Tls.Conn`: the same methods as `Tcp.Conn`, plus `ignore_unexpected_eof!`
     and `handshake!` (a server stream otherwise finishes its handshake on its
     first read or write; call it before sharing the stream between tasks),
     `server_name!` (the name the client asked for, SNI), `alpn_protocol!`,
@@ -208,8 +208,8 @@ Full reference: run `just docs` and open `target/docs/index.html`. In brief:
 - `Noise`: the Noise Protocol Framework (rev 34), checked against the
   cacophony test vectors. `Noise.handshake!(stream, config, payloads)` runs
   a handshake (`XX`, `IK`, `NK`, ... with pre-shared keys) over a TCP or
-  Unix stream and gives back a `Noise.Stream`, which has the same methods
-  as `Tcp.Stream` (so `Framing` works over it). Underneath, the spec's own
+  Unix stream and gives back a `Noise.Conn`, which has the same methods
+  as `Tcp.Conn` (so `Framing` works over it). Underneath, the spec's own
   sans-I/O `Handshake` and `CipherState`, for protocols that carry
   handshake messages their own way (`CipherState.with_nonce` for transports
   that lose or reorder messages).
@@ -381,4 +381,4 @@ just run unix_client /tmp/echo.sock "hello"
   all-glibc on Rocky 9). The musl C runtime comes from the release pinned in
   `runtime/link-inputs.lock.json`, checked against its SHA-256 by
   `scripts/fetch_linux_runtime.py`.
-- `Tcp.Stream.read!` caps a single read at 64 KiB regardless of the requested maximum.
+- `Tcp.Conn.read!` caps a single read at 64 KiB regardless of the requested maximum.

@@ -253,7 +253,7 @@ expect_eq = |actual, expected|
 ## Send `message`, say we're done sending, and read the whole reply.
 ##
 ## Like `read_to_end!`, this only calls stream methods, so it works for both
-## `Tcp.Stream` and `Unix.Stream`.
+## `Tcp.Conn` and `Unix.Conn`.
 exchange! = |stream, message| {
 	stream.write_str!(message)?
 	stream.shutdown!(Write)?
@@ -3762,7 +3762,7 @@ raw_nn_initiator! = |tcp| {
 	Ok(done.finish()?.send)
 }
 
-## An NN responder's `Noise.Stream`, from the next connection on `listener`.
+## An NN responder's `Noise.Conn`, from the next connection on `listener`.
 noise_accept! = |listener| {
 	(streams_tx, streams) = Channel.new!(1)?
 	_ = Task.spawn!(|| {

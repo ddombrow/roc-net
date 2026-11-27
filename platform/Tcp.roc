@@ -14,19 +14,19 @@ Tcp := [].{
 	Listener :: Host.Socket.{
 
 		## Block until a client connects.
-		accept! : Listener => Try(Stream, [TcpErr(IOErr)])
+		accept! : Listener => Try(Conn, [TcpErr(IOErr)])
 		accept! = |Listener.(listener)|
 			match Host.socket_accept!(listener) {
-				Ok(stream) => Ok(Stream.(stream))
+				Ok(stream) => Ok(Conn.(stream))
 				Err(err) => Err(TcpErr(err))
 			}
 
 		## For `Select`: a waiting connection, without waiting for one
 		## (`Ok(NotReady)` if there's none yet).
-		try_accept! : Listener => Try([Accepted(Stream), NotReady], [TcpErr(IOErr)])
+		try_accept! : Listener => Try([Accepted(Conn), NotReady], [TcpErr(IOErr)])
 		try_accept! = |Listener.(listener)|
 			match Host.socket_try_accept!(listener) {
-				Accepted(stream) => Ok(Accepted(Stream.(stream)))
+				Accepted(stream) => Ok(Accepted(Conn.(stream)))
 				NotReady => Ok(NotReady)
 				Failed(err) => Err(TcpErr(err))
 			}
@@ -50,12 +50,12 @@ Tcp := [].{
 	}
 
 	## A connected TCP stream.
-	Stream :: Host.Socket.{
+	Conn :: Host.Socket.{
 
 		## Read up to `max` bytes. Returns an empty list once the peer has closed
 		## its side of the connection.
-		read! : Stream, U64 => Try(List(U8), [TcpErr(IOErr)])
-		read! = |Stream.(stream), max| tcp_err(Host.socket_read!(stream, max))
+		read! : Conn, U64 => Try(List(U8), [TcpErr(IOErr)])
+		read! = |Conn.(stream), max| tcp_err(Host.socket_read!(stream, max))
 
 		## Like `read!`, but reuse `buffer`'s memory for the result: its old
 		## contents are replaced by the (up to `max`) bytes that arrived, and an
@@ -77,21 +77,21 @@ Tcp := [].{
 		## something does (say, you kept an earlier result), you get a new list
 		## instead and the old one is left as it was. Either way it's correct;
 		## reuse only makes it faster.
-		read_into! : Stream, List(U8), U64 => Try(List(U8), [TcpErr(IOErr)])
-		read_into! = |Stream.(stream), buffer, max| tcp_err(Host.socket_read_into!(stream, buffer, max))
+		read_into! : Conn, List(U8), U64 => Try(List(U8), [TcpErr(IOErr)])
+		read_into! = |Conn.(stream), buffer, max| tcp_err(Host.socket_read_into!(stream, buffer, max))
 
 		## Like `read_into!`, but add the bytes that arrived to the end of
 		## `buffer` instead of replacing its contents. If the length didn't
 		## change, the peer closed the stream. `Framing` reads this way.
-		read_append! : Stream, List(U8), U64 => Try(List(U8), [TcpErr(IOErr)])
-		read_append! = |Stream.(stream), buffer, max| tcp_err(Host.socket_read_append!(stream, buffer, max))
+		read_append! : Conn, List(U8), U64 => Try(List(U8), [TcpErr(IOErr)])
+		read_append! = |Conn.(stream), buffer, max| tcp_err(Host.socket_read_append!(stream, buffer, max))
 
 		## Write all of `bytes` to the stream.
-		write! : Stream, List(U8) => Try({}, [TcpErr(IOErr)])
-		write! = |Stream.(stream), bytes| tcp_err(Host.socket_write!(stream, bytes))
+		write! : Conn, List(U8) => Try({}, [TcpErr(IOErr)])
+		write! = |Conn.(stream), bytes| tcp_err(Host.socket_write!(stream, bytes))
 
 		## Write `text` encoded as UTF-8.
-		write_str! : Stream, Str => Try({}, [TcpErr(IOErr)])
+		write_str! : Conn, Str => Try({}, [TcpErr(IOErr)])
 		write_str! = |stream, text| stream.write!(Str.to_utf8(text))
 
 		## Shut down one or both directions while keeping the stream usable in
@@ -99,8 +99,8 @@ Tcp := [].{
 		## reads the end of the stream) and still lets you read its reply.
 		## Succeeds if the peer has already closed the connection, since
 		## there's nothing left to shut down.
-		shutdown! : Stream, [Read, Write, Both] => Try({}, [TcpErr(IOErr)])
-		shutdown! = |Stream.(stream), how| {
+		shutdown! : Conn, [Read, Write, Both] => Try({}, [TcpErr(IOErr)])
+		shutdown! = |Conn.(stream), how| {
 			code =
 				match how {
 					Read => 0
@@ -112,8 +112,8 @@ Tcp := [].{
 
 		## For `Select`: what has arrived, without waiting (`Ok(NotReady)` if
 		## nothing has yet).
-		try_read! : Stream, U64 => Try([Data(List(U8)), NotReady], [TcpErr(IOErr)])
-		try_read! = |Stream.(stream), max|
+		try_read! : Conn, U64 => Try([Data(List(U8)), NotReady], [TcpErr(IOErr)])
+		try_read! = |Conn.(stream), max|
 			match Host.socket_try_read!(stream, max) {
 				Data(bytes) => Ok(Data(bytes))
 				NotReady => Ok(NotReady)
@@ -121,20 +121,20 @@ Tcp := [].{
 			}
 
 		## The host socket, for `Select` to wait on.
-		socket : Stream -> Host.Socket
-		socket = |Stream.(stream)| stream
+		socket : Conn -> Host.Socket
+		socket = |Conn.(stream)| stream
 
 		## What a read reports when the stream's read timeout passes, for
 		## `Select` to report it the same way.
-		timeout_error : Stream -> [TcpErr(IOErr)]
+		timeout_error : Conn -> [TcpErr(IOErr)]
 		timeout_error = |_| TcpErr(TimedOut)
 
 		## Close the connection now instead of waiting for the stream to be
 		## dropped. Any task blocked reading this stream wakes up and sees the
 		## end of the stream, and later reads and writes fail. The peer sees a
 		## normal end of stream; to give up partway through, use `abort!`.
-		close! : Stream => {}
-		close! = |Stream.(stream)| {
+		close! : Conn => {}
+		close! = |Conn.(stream)| {
 			_ = Host.socket_shutdown!(stream, 2)
 			{}
 		}
@@ -145,29 +145,29 @@ Tcp := [].{
 		## whatever the peer received as complete, such as a proxy whose
 		## backend failed mid-response. Later reads and writes fail, and tasks
 		## waiting on the stream wake.
-		abort! : Stream => {}
-		abort! = |Stream.(stream)| Host.socket_abort!(stream)
+		abort! : Conn => {}
+		abort! = |Conn.(stream)| Host.socket_abort!(stream)
 
 		## Make reads fail with `TimedOut` if no data arrives in time.
-		set_read_timeout! : Stream, [NoTimeout, Millis(U64)] => Try({}, [TcpErr(IOErr)])
-		set_read_timeout! = |Stream.(stream), timeout| tcp_err(Host.socket_set_timeout!(stream, 0, timeout_ms(timeout)))
+		set_read_timeout! : Conn, [NoTimeout, Millis(U64)] => Try({}, [TcpErr(IOErr)])
+		set_read_timeout! = |Conn.(stream), timeout| tcp_err(Host.socket_set_timeout!(stream, 0, timeout_ms(timeout)))
 
 		## Make writes fail with `TimedOut` if the peer stops accepting data.
-		set_write_timeout! : Stream, [NoTimeout, Millis(U64)] => Try({}, [TcpErr(IOErr)])
-		set_write_timeout! = |Stream.(stream), timeout| tcp_err(Host.socket_set_timeout!(stream, 1, timeout_ms(timeout)))
+		set_write_timeout! : Conn, [NoTimeout, Millis(U64)] => Try({}, [TcpErr(IOErr)])
+		set_write_timeout! = |Conn.(stream), timeout| tcp_err(Host.socket_set_timeout!(stream, 1, timeout_ms(timeout)))
 
 		## Send small writes immediately instead of batching them (disables
 		## Nagle's algorithm). Useful for interactive protocols.
-		set_nodelay! : Stream, Bool => Try({}, [TcpErr(IOErr)])
-		set_nodelay! = |Stream.(stream), enabled| tcp_err(Host.tcp_set_nodelay!(stream, enabled))
+		set_nodelay! : Conn, Bool => Try({}, [TcpErr(IOErr)])
+		set_nodelay! = |Conn.(stream), enabled| tcp_err(Host.tcp_set_nodelay!(stream, enabled))
 
 		## This end's address, such as `"127.0.0.1:52814"`.
-		local_addr! : Stream => Try(Str, [TcpErr(IOErr)])
-		local_addr! = |Stream.(stream)| tcp_err(Host.socket_local_addr!(stream))
+		local_addr! : Conn => Try(Str, [TcpErr(IOErr)])
+		local_addr! = |Conn.(stream)| tcp_err(Host.socket_local_addr!(stream))
 
 		## The other end's address.
-		peer_addr! : Stream => Try(Str, [TcpErr(IOErr)])
-		peer_addr! = |Stream.(stream)| tcp_err(Host.socket_peer_addr!(stream))
+		peer_addr! : Conn => Try(Str, [TcpErr(IOErr)])
+		peer_addr! = |Conn.(stream)| tcp_err(Host.socket_peer_addr!(stream))
 
 		## TCP keepalive: after `idle_secs` with nothing received, probe the
 		## peer every `interval_secs`, and end the connection (reads then fail)
@@ -178,8 +178,8 @@ Tcp := [].{
 		## ```roc
 		## stream.set_keepalive!(On({ idle_secs: 60, interval_secs: 10, probes: 6 }))?
 		## ```
-		set_keepalive! : Stream, [Off, On({ idle_secs : U64, interval_secs : U64, probes : U32 })] => Try({}, [TcpErr(IOErr)])
-		set_keepalive! = |Stream.(handle), setting|
+		set_keepalive! : Conn, [Off, On({ idle_secs : U64, interval_secs : U64, probes : U32 })] => Try({}, [TcpErr(IOErr)])
+		set_keepalive! = |Conn.(handle), setting|
 			match setting {
 				Off => tcp_err(Host.socket_set_keepalive!(handle, False, 0, 0, 0))
 				On({ idle_secs, interval_secs, probes }) => tcp_err(Host.socket_set_keepalive!(handle, True, idle_secs, interval_secs, probes))
@@ -189,18 +189,18 @@ Tcp := [].{
 		## holds for this socket before the sender has to wait (or, for UDP,
 		## before datagrams are dropped). It may adjust the size (Linux doubles
 		## it, for its own bookkeeping); `recv_buffer_size!` says what it chose.
-		set_recv_buffer_size! : Stream, U64 => Try({}, [TcpErr(IOErr)])
-		set_recv_buffer_size! = |Stream.(handle), bytes| tcp_err(Host.socket_set_buffer_size!(handle, 0, bytes))
+		set_recv_buffer_size! : Conn, U64 => Try({}, [TcpErr(IOErr)])
+		set_recv_buffer_size! = |Conn.(handle), bytes| tcp_err(Host.socket_set_buffer_size!(handle, 0, bytes))
 
 		## Ask for a send buffer of `bytes` (see `set_recv_buffer_size!`).
-		set_send_buffer_size! : Stream, U64 => Try({}, [TcpErr(IOErr)])
-		set_send_buffer_size! = |Stream.(handle), bytes| tcp_err(Host.socket_set_buffer_size!(handle, 1, bytes))
+		set_send_buffer_size! : Conn, U64 => Try({}, [TcpErr(IOErr)])
+		set_send_buffer_size! = |Conn.(handle), bytes| tcp_err(Host.socket_set_buffer_size!(handle, 1, bytes))
 
-		recv_buffer_size! : Stream => Try(U64, [TcpErr(IOErr)])
-		recv_buffer_size! = |Stream.(handle)| tcp_err(Host.socket_buffer_size!(handle, 0))
+		recv_buffer_size! : Conn => Try(U64, [TcpErr(IOErr)])
+		recv_buffer_size! = |Conn.(handle)| tcp_err(Host.socket_buffer_size!(handle, 0))
 
-		send_buffer_size! : Stream => Try(U64, [TcpErr(IOErr)])
-		send_buffer_size! = |Stream.(handle)| tcp_err(Host.socket_buffer_size!(handle, 1))
+		send_buffer_size! : Conn => Try(U64, [TcpErr(IOErr)])
+		send_buffer_size! = |Conn.(handle)| tcp_err(Host.socket_buffer_size!(handle, 1))
 	}
 
 	## Timeouts for the streams a listener accepts, so a client that goes
@@ -268,7 +268,7 @@ Tcp := [].{
 
 	## Connect to `address`, such as `"example.com:80"`, giving up after 30
 	## seconds; see `connect_timeout!`.
-	connect! : Str => Try(Stream, [TcpErr(IOErr)])
+	connect! : Str => Try(Conn, [TcpErr(IOErr)])
 	connect! = |address| connect_timeout!(address, Millis(30000))
 
 	## Connect to `address`, giving up with `TimedOut` after `timeout`.
@@ -278,7 +278,7 @@ Tcp := [].{
 	## several addresses, they're tried in turn, each with an equal share of
 	## the time left, so an unreachable first address can't use up the whole
 	## timeout. An IP address, such as `"127.0.0.1:8080"`, skips the lookup.
-	connect_timeout! : Str, [Millis(U64)] => Try(Stream, [TcpErr(IOErr)])
+	connect_timeout! : Str, [Millis(U64)] => Try(Conn, [TcpErr(IOErr)])
 	connect_timeout! = |address, timeout| connect_with!(address, connect_config.with_timeout(timeout))
 
 	## How `connect_with!` connects. Start from `connect_config` and adjust.
@@ -311,17 +311,17 @@ Tcp := [].{
 	## ```roc
 	## stream = Tcp.connect_with!("10.0.1.5:8080", Tcp.connect_config.with_interface("eth1"))?
 	## ```
-	connect_with! : Str, ConnectConfig => Try(Stream, [TcpErr(IOErr)])
+	connect_with! : Str, ConnectConfig => Try(Conn, [TcpErr(IOErr)])
 	connect_with! = |address, ConnectConfig.(config)|
 		match Host.tcp_connect!(address, config.timeout_ms, config.local_address, config.interface_name) {
-			Ok(stream) => Ok(Stream.(stream))
+			Ok(stream) => Ok(Conn.(stream))
 			Err(err) => Err(TcpErr(err))
 		}
 
 	## The host socket behind a stream, for `Tls.wrap_client!` and
 	## `Tls.wrap_server!`. Not useful to applications.
-	to_socket : Stream -> Host.Socket
-	to_socket = |Stream.(stream)| stream
+	to_socket : Conn -> Host.Socket
+	to_socket = |Conn.(stream)| stream
 
 	tcp_err : Try(ok, IOErr) -> Try(ok, [TcpErr(IOErr)])
 	tcp_err = |result|

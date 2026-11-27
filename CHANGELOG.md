@@ -38,6 +38,13 @@ Breaking:
   a loop that matches it can ping the peer and keep going. The
   `Framing.each_line!` (and other) shortcuts taking a stream are gone too:
   write `Framing.reader(stream).lines()`.
+- **`Tcp.Stream`, `Tls.Stream`, `Unix.Stream` and `Noise.Stream` are now
+  `Tcp.Conn`, `Tls.Conn`, `Unix.Conn` and `Noise.Conn`.** The old names
+  shadow Roc 0.1.0's builtin `Stream` type (which `Framing.lines()` now
+  returns), and Roc reports that as a warning in every program built on the
+  platform, exiting with status 2. Only code that writes the type name
+  changes, usually annotations such as `echo! : Tcp.Conn => Try({}, _)`;
+  the methods are the same.
 - Linux musl builds link as static PIE, which Roc 0.1.0 always does: the
   platform ships musl's `rcrt1.o` instead of `crt1.o`, from the template's
   new linker-input release.
@@ -46,10 +53,6 @@ Changed:
 
 - `IOErr` opts into `==` and hashing (`is_eq : _`, `to_hash : _`): Roc 0.1.0
   no longer gives nominal types equality automatically.
-- `Tcp.Stream`, `Tls.Stream`, `Unix.Stream` and `Noise.Stream` keep their
-  names, though they shadow Roc 0.1.0's builtin `Stream` type: programs built
-  on the platform report 4 such warnings from `platform/`. `scripts/bin/roc`
-  (which `just` and CI use) lets warnings from `platform/` alone pass.
 
 ## 0.7.0
 

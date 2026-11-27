@@ -4,8 +4,8 @@ import IOErr
 ## Moving bytes between streams, done by the platform: `copy_both!` for the
 ## two directions of a proxy, and `copy_to!` for one.
 ##
-## These, and code of your own, work with any kind of stream: `Tcp.Stream`,
-## `Tls.Stream`, `Unix.Stream` and `Noise.Stream` have the same methods, so a
+## These, and code of your own, work with any kind of stream: `Tcp.Conn`,
+## `Tls.Conn`, `Unix.Conn` and `Noise.Conn` have the same methods, so a
 ## function that only calls those methods takes any of them.
 ##
 ## Without an annotation, Roc works out what a function needs by itself. To

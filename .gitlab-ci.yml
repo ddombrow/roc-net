@@ -49,19 +49,18 @@ variables:
         RUNNER: saas-linux-small-amd64
   tags: [$RUNNER]
 
-# Install the pinned Roc compiler into .tools and put it on PATH, behind
-# scripts/bin/roc (warnings from platform/ alone don't fail a job).
+# Install the pinned Roc compiler into .tools and put it on PATH.
 .with-roc:
   before_script:
     - scripts/install_roc.sh
-    - export PATH="$CI_PROJECT_DIR/scripts/bin:$CI_PROJECT_DIR/.tools:$PATH"
+    - export PATH="$CI_PROJECT_DIR/.tools:$PATH"
 
 check:
   stage: build
   extends: .with-roc
   image: alpine:3
   before_script:
-    - apk add --no-cache curl bash >/dev/null
+    - apk add --no-cache curl >/dev/null
     - !reference [.with-roc, before_script]
   script:
     - for main in examples/*/main.roc tests/*/main.roc; do roc check "$main" >/dev/null || { roc check "$main"; exit 1; }; echo "ok $main"; done

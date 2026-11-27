@@ -6,7 +6,7 @@ import Time
 ## Split a byte stream into messages: lines, delimited records, fixed-size
 ## chunks, or length-prefixed frames.
 ##
-## A `Reader` wraps any stream (`Tcp.Stream`, `Unix.Stream`, ...) and keeps the
+## A `Reader` wraps any stream (`Tcp.Conn`, `Unix.Conn`, ...) and keeps the
 ## bytes it has read but not yet returned. Roc values don't change in place,
 ## so every read returns the result together with the updated reader, which
 ## you use for the next read:

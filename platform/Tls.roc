@@ -9,7 +9,7 @@ import Tcp
 ## stream.write_str!("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n")?
 ## ```
 ##
-## `Tls.Stream` has the same methods as `Tcp.Stream`, so code written against
+## `Tls.Conn` has the same methods as `Tcp.Conn`, so code written against
 ## those methods (like `Framing`) works with either. One task can read while
 ## another writes, as with plain streams.
 ##
@@ -30,19 +30,19 @@ Tls := [].{
 		## Block until a client connects. The TLS handshake happens on the
 		## stream's first read or write (or `handshake!`), in whichever task
 		## uses it, so a slow client can't hold up the accept loop.
-		accept! : Listener => Try(Stream, [TlsErr(IOErr)])
+		accept! : Listener => Try(Conn, [TlsErr(IOErr)])
 		accept! = |Listener.(listener)|
 			match Host.socket_accept!(listener) {
-				Ok(stream) => Ok(Stream.(stream))
+				Ok(stream) => Ok(Conn.(stream))
 				Err(err) => Err(TlsErr(err))
 			}
 
 		## For `Select`: a waiting connection, without waiting for one
 		## (`Ok(NotReady)` if there's none yet).
-		try_accept! : Listener => Try([Accepted(Stream), NotReady], [TlsErr(IOErr)])
+		try_accept! : Listener => Try([Accepted(Conn), NotReady], [TlsErr(IOErr)])
 		try_accept! = |Listener.(listener)|
 			match Host.socket_try_accept!(listener) {
-				Accepted(stream) => Ok(Accepted(Stream.(stream)))
+				Accepted(stream) => Ok(Accepted(Conn.(stream)))
 				NotReady => Ok(NotReady)
 				Failed(err) => Err(TlsErr(err))
 			}
@@ -65,7 +65,7 @@ Tls := [].{
 	}
 
 	## An encrypted stream.
-	Stream :: Host.Socket.{
+	Conn :: Host.Socket.{
 
 		## Complete the TLS handshake now, if it hasn't happened yet. A stream
 		## from `Listener.accept!` or `wrap_server!` otherwise does it on its
@@ -81,8 +81,8 @@ Tls := [].{
 		## client = listener.accept!()?
 		## client.handshake!()?
 		## ```
-		handshake! : Stream => Try({}, [TlsErr(IOErr)])
-		handshake! = |Stream.(stream)| tls_err(Host.tls_handshake!(stream))
+		handshake! : Conn => Try({}, [TlsErr(IOErr)])
+		handshake! = |Conn.(stream)| tls_err(Host.tls_handshake!(stream))
 
 		## On a server stream, the name the client asked for (SNI), such as
 		## `Name("api.example.com")`, for routing by host name. It's
@@ -90,8 +90,8 @@ Tls := [].{
 		## (`with_cert_for`). `NoName` if the client sent none (clients
 		## connecting by IP address don't), and on a client stream. Completes
 		## the handshake first, like `handshake!`.
-		server_name! : Stream => Try([Name(Str), NoName], [TlsErr(IOErr)])
-		server_name! = |Stream.(stream)|
+		server_name! : Conn => Try([Name(Str), NoName], [TlsErr(IOErr)])
+		server_name! = |Conn.(stream)|
 			match Host.tls_server_name!(stream) {
 				Ok("") => Ok(NoName)
 				Ok(name) => Ok(Name(name))
@@ -102,8 +102,8 @@ Tls := [].{
 		## `ServerConfig.with_alpn` and `ClientConfig.with_alpn`), such as
 		## `"h2"`, or `""` if none was. Completes the handshake first, like
 		## `handshake!`.
-		alpn_protocol! : Stream => Try(Str, [TlsErr(IOErr)])
-		alpn_protocol! = |Stream.(stream)| tls_err(Host.tls_alpn_protocol!(stream))
+		alpn_protocol! : Conn => Try(Str, [TlsErr(IOErr)])
+		alpn_protocol! = |Conn.(stream)| tls_err(Host.tls_alpn_protocol!(stream))
 
 		## The other side's certificate chain, DER-encoded, its own
 		## certificate first: on a client stream, the server's; on a server
@@ -111,8 +111,8 @@ Tls := [].{
 		## or `[]` if it presented none. Already verified by the handshake;
 		## for pinning a peer (compare `Crypto.SHA256.hash(cert)`) or logging
 		## who connected. Completes the handshake first, like `handshake!`.
-		peer_certificates! : Stream => Try(List(List(U8)), [TlsErr(IOErr)])
-		peer_certificates! = |Stream.(stream)| tls_err(Host.tls_peer_certificates!(stream))
+		peer_certificates! : Conn => Try(List(List(U8)), [TlsErr(IOErr)])
+		peer_certificates! = |Conn.(stream)| tls_err(Host.tls_peer_certificates!(stream))
 
 		## Whether the other side's certificate is for `name`, a DNS name
 		## (`"billing.internal"`) or an IP address, checked as a client checks
@@ -130,15 +130,15 @@ Tls := [].{
 		## `False` if it presented no certificate. Fails with
 		## `TlsErr(InvalidInput)` if `name` is neither a DNS name nor an IP
 		## address.
-		peer_certificate_valid_for! : Stream, Str => Try(Bool, [TlsErr(IOErr)])
-		peer_certificate_valid_for! = |Stream.(stream), name| tls_err(Host.tls_peer_certificate_valid_for!(stream, name))
+		peer_certificate_valid_for! : Conn, Str => Try(Bool, [TlsErr(IOErr)])
+		peer_certificate_valid_for! = |Conn.(stream), name| tls_err(Host.tls_peer_certificate_valid_for!(stream, name))
 
 		## Read up to `max` decrypted bytes. Returns an empty list once the
 		## peer has ended the session properly; fails with `UnexpectedEof` if
 		## the connection just dropped, since that could mean the data was cut
 		## short by an attacker.
-		read! : Stream, U64 => Try(List(U8), [TlsErr(IOErr)])
-		read! = |Stream.(stream), max| tls_err(Host.socket_read!(stream, max))
+		read! : Conn, U64 => Try(List(U8), [TlsErr(IOErr)])
+		read! = |Conn.(stream), max| tls_err(Host.socket_read!(stream, max))
 
 		## Like `read!`, but reuse `buffer`'s memory for the result: its old
 		## contents are replaced by the (up to `max`) bytes that arrived, and an
@@ -160,28 +160,28 @@ Tls := [].{
 		## something does (say, you kept an earlier result), you get a new list
 		## instead and the old one is left as it was. Either way it's correct;
 		## reuse only makes it faster.
-		read_into! : Stream, List(U8), U64 => Try(List(U8), [TlsErr(IOErr)])
-		read_into! = |Stream.(stream), buffer, max| tls_err(Host.socket_read_into!(stream, buffer, max))
+		read_into! : Conn, List(U8), U64 => Try(List(U8), [TlsErr(IOErr)])
+		read_into! = |Conn.(stream), buffer, max| tls_err(Host.socket_read_into!(stream, buffer, max))
 
 		## Like `read_into!`, but add the bytes that arrived to the end of
 		## `buffer` instead of replacing its contents. If the length didn't
 		## change, the peer closed the stream. `Framing` reads this way.
-		read_append! : Stream, List(U8), U64 => Try(List(U8), [TlsErr(IOErr)])
-		read_append! = |Stream.(stream), buffer, max| tls_err(Host.socket_read_append!(stream, buffer, max))
+		read_append! : Conn, List(U8), U64 => Try(List(U8), [TlsErr(IOErr)])
+		read_append! = |Conn.(stream), buffer, max| tls_err(Host.socket_read_append!(stream, buffer, max))
 
 		## Encrypt and send all of `bytes`.
-		write! : Stream, List(U8) => Try({}, [TlsErr(IOErr)])
-		write! = |Stream.(stream), bytes| tls_err(Host.socket_write!(stream, bytes))
+		write! : Conn, List(U8) => Try({}, [TlsErr(IOErr)])
+		write! = |Conn.(stream), bytes| tls_err(Host.socket_write!(stream, bytes))
 
 		## Encrypt and send `text` as UTF-8.
-		write_str! : Stream, Str => Try({}, [TlsErr(IOErr)])
+		write_str! : Conn, Str => Try({}, [TlsErr(IOErr)])
 		write_str! = |stream, text| stream.write!(Str.to_utf8(text))
 
 		## Shut down one or both directions. Shutting down `Write` (or `Both`)
 		## first tells the peer the session is ending on purpose. Succeeds if
 		## the peer has already closed the connection.
-		shutdown! : Stream, [Read, Write, Both] => Try({}, [TlsErr(IOErr)])
-		shutdown! = |Stream.(stream), how| {
+		shutdown! : Conn, [Read, Write, Both] => Try({}, [TlsErr(IOErr)])
+		shutdown! = |Conn.(stream), how| {
 			code =
 				match how {
 					Read => 0
@@ -193,8 +193,8 @@ Tls := [].{
 
 		## For `Select`: what has arrived, without waiting (`Ok(NotReady)` if
 		## nothing has yet).
-		try_read! : Stream, U64 => Try([Data(List(U8)), NotReady], [TlsErr(IOErr)])
-		try_read! = |Stream.(stream), max|
+		try_read! : Conn, U64 => Try([Data(List(U8)), NotReady], [TlsErr(IOErr)])
+		try_read! = |Conn.(stream), max|
 			match Host.socket_try_read!(stream, max) {
 				Data(bytes) => Ok(Data(bytes))
 				NotReady => Ok(NotReady)
@@ -202,19 +202,19 @@ Tls := [].{
 			}
 
 		## The host socket, for `Select` to wait on.
-		socket : Stream -> Host.Socket
-		socket = |Stream.(stream)| stream
+		socket : Conn -> Host.Socket
+		socket = |Conn.(stream)| stream
 
 		## What a read reports when the stream's read timeout passes, for
 		## `Select` to report it the same way.
-		timeout_error : Stream -> [TlsErr(IOErr)]
+		timeout_error : Conn -> [TlsErr(IOErr)]
 		timeout_error = |_| TlsErr(TimedOut)
 
 		## End the session and close the connection now. The peer sees a
 		## deliberate end (close_notify), which says it got everything sent;
 		## to give up partway through instead, use `abort!`.
-		close! : Stream => {}
-		close! = |Stream.(stream)| {
+		close! : Conn => {}
+		close! = |Conn.(stream)| {
 			_ = Host.socket_shutdown!(stream, 2)
 			{}
 		}
@@ -226,16 +226,16 @@ Tls := [].{
 		## whatever the peer received as complete, such as a proxy whose
 		## backend failed mid-response. Later reads and writes fail, and tasks
 		## waiting on the stream wake.
-		abort! : Stream => {}
-		abort! = |Stream.(stream)| Host.socket_abort!(stream)
+		abort! : Conn => {}
+		abort! = |Conn.(stream)| Host.socket_abort!(stream)
 
 		## Make reads fail with `TimedOut` if no data arrives in time.
-		set_read_timeout! : Stream, [NoTimeout, Millis(U64)] => Try({}, [TlsErr(IOErr)])
-		set_read_timeout! = |Stream.(stream), timeout| tls_err(Host.socket_set_timeout!(stream, 0, timeout_ms(timeout)))
+		set_read_timeout! : Conn, [NoTimeout, Millis(U64)] => Try({}, [TlsErr(IOErr)])
+		set_read_timeout! = |Conn.(stream), timeout| tls_err(Host.socket_set_timeout!(stream, 0, timeout_ms(timeout)))
 
 		## Make writes fail with `TimedOut` if the peer stops accepting data.
-		set_write_timeout! : Stream, [NoTimeout, Millis(U64)] => Try({}, [TlsErr(IOErr)])
-		set_write_timeout! = |Stream.(stream), timeout| tls_err(Host.socket_set_timeout!(stream, 1, timeout_ms(timeout)))
+		set_write_timeout! : Conn, [NoTimeout, Millis(U64)] => Try({}, [TlsErr(IOErr)])
+		set_write_timeout! = |Conn.(stream), timeout| tls_err(Host.socket_set_timeout!(stream, 1, timeout_ms(timeout)))
 
 		## Treat a connection that closes without ending the TLS session
 		## (no close_notify) as a normal end of stream instead of failing with
@@ -251,14 +251,14 @@ Tls := [].{
 		## it on for its client side: many TLS clients close without
 		## close_notify, and the backend only sees a plain close either way,
 		## so failing wouldn't tell it anything more.
-		ignore_unexpected_eof! : Stream, Bool => Try({}, [TlsErr(IOErr)])
-		ignore_unexpected_eof! = |Stream.(stream), ignore| tls_err(Host.tls_ignore_unexpected_eof!(stream, ignore))
+		ignore_unexpected_eof! : Conn, Bool => Try({}, [TlsErr(IOErr)])
+		ignore_unexpected_eof! = |Conn.(stream), ignore| tls_err(Host.tls_ignore_unexpected_eof!(stream, ignore))
 
-		## Send small writes immediately; see `Tcp.Stream.set_nodelay!`.
-		set_nodelay! : Stream, Bool => Try({}, [TlsErr(IOErr)])
-		set_nodelay! = |Stream.(stream), enabled| tls_err(Host.tcp_set_nodelay!(stream, enabled))
+		## Send small writes immediately; see `Tcp.Conn.set_nodelay!`.
+		set_nodelay! : Conn, Bool => Try({}, [TlsErr(IOErr)])
+		set_nodelay! = |Conn.(stream), enabled| tls_err(Host.tcp_set_nodelay!(stream, enabled))
 
-		## TCP keepalive (see `Tcp.Stream.set_keepalive!`): after `idle_secs` with nothing received, probe the
+		## TCP keepalive (see `Tcp.Conn.set_keepalive!`): after `idle_secs` with nothing received, probe the
 		## peer every `interval_secs`, and end the connection (reads then fail)
 		## after `probes` unanswered probes. Finds peers that vanished without
 		## closing (a crashed machine, a dropped network), and keeps NAT and
@@ -267,8 +267,8 @@ Tls := [].{
 		## ```roc
 		## stream.set_keepalive!(On({ idle_secs: 60, interval_secs: 10, probes: 6 }))?
 		## ```
-		set_keepalive! : Stream, [Off, On({ idle_secs : U64, interval_secs : U64, probes : U32 })] => Try({}, [TlsErr(IOErr)])
-		set_keepalive! = |Stream.(handle), setting|
+		set_keepalive! : Conn, [Off, On({ idle_secs : U64, interval_secs : U64, probes : U32 })] => Try({}, [TlsErr(IOErr)])
+		set_keepalive! = |Conn.(handle), setting|
 			match setting {
 				Off => tls_err(Host.socket_set_keepalive!(handle, False, 0, 0, 0))
 				On({ idle_secs, interval_secs, probes }) => tls_err(Host.socket_set_keepalive!(handle, True, idle_secs, interval_secs, probes))
@@ -278,24 +278,24 @@ Tls := [].{
 		## holds for this socket before the sender has to wait (or, for UDP,
 		## before datagrams are dropped). It may adjust the size (Linux doubles
 		## it, for its own bookkeeping); `recv_buffer_size!` says what it chose.
-		set_recv_buffer_size! : Stream, U64 => Try({}, [TlsErr(IOErr)])
-		set_recv_buffer_size! = |Stream.(handle), bytes| tls_err(Host.socket_set_buffer_size!(handle, 0, bytes))
+		set_recv_buffer_size! : Conn, U64 => Try({}, [TlsErr(IOErr)])
+		set_recv_buffer_size! = |Conn.(handle), bytes| tls_err(Host.socket_set_buffer_size!(handle, 0, bytes))
 
 		## Ask for a send buffer of `bytes` (see `set_recv_buffer_size!`).
-		set_send_buffer_size! : Stream, U64 => Try({}, [TlsErr(IOErr)])
-		set_send_buffer_size! = |Stream.(handle), bytes| tls_err(Host.socket_set_buffer_size!(handle, 1, bytes))
+		set_send_buffer_size! : Conn, U64 => Try({}, [TlsErr(IOErr)])
+		set_send_buffer_size! = |Conn.(handle), bytes| tls_err(Host.socket_set_buffer_size!(handle, 1, bytes))
 
-		recv_buffer_size! : Stream => Try(U64, [TlsErr(IOErr)])
-		recv_buffer_size! = |Stream.(handle)| tls_err(Host.socket_buffer_size!(handle, 0))
+		recv_buffer_size! : Conn => Try(U64, [TlsErr(IOErr)])
+		recv_buffer_size! = |Conn.(handle)| tls_err(Host.socket_buffer_size!(handle, 0))
 
-		send_buffer_size! : Stream => Try(U64, [TlsErr(IOErr)])
-		send_buffer_size! = |Stream.(handle)| tls_err(Host.socket_buffer_size!(handle, 1))
+		send_buffer_size! : Conn => Try(U64, [TlsErr(IOErr)])
+		send_buffer_size! = |Conn.(handle)| tls_err(Host.socket_buffer_size!(handle, 1))
 
-		local_addr! : Stream => Try(Str, [TlsErr(IOErr)])
-		local_addr! = |Stream.(stream)| tls_err(Host.socket_local_addr!(stream))
+		local_addr! : Conn => Try(Str, [TlsErr(IOErr)])
+		local_addr! = |Conn.(stream)| tls_err(Host.socket_local_addr!(stream))
 
-		peer_addr! : Stream => Try(Str, [TlsErr(IOErr)])
-		peer_addr! = |Stream.(stream)| tls_err(Host.socket_peer_addr!(stream))
+		peer_addr! : Conn => Try(Str, [TlsErr(IOErr)])
+		peer_addr! = |Conn.(stream)| tls_err(Host.socket_peer_addr!(stream))
 	}
 
 	## How a client checks the server. Start from `client_config` and adjust:
@@ -345,14 +345,14 @@ Tls := [].{
 	client_config = ClientConfig.({ ca_file: "", server_name: "", alpn: [], timeout_ms: 30000, cert_file: "", key_file: "" })
 
 	## Connect to `address`, such as `"example.com:443"`, with `client_config`.
-	connect! : Str => Try(Stream, [TlsErr(IOErr)])
+	connect! : Str => Try(Conn, [TlsErr(IOErr)])
 	connect! = |address| connect_with!(address, client_config)
 
 	## Connect to `address` using `config`.
-	connect_with! : Str, ClientConfig => Try(Stream, [TlsErr(IOErr)])
+	connect_with! : Str, ClientConfig => Try(Conn, [TlsErr(IOErr)])
 	connect_with! = |address, ClientConfig.(config)|
 		match Host.tls_connect!(address, config.server_name, config.ca_file, config.alpn, config.timeout_ms, config.cert_file, config.key_file) {
-			Ok(stream) => Ok(Stream.(stream))
+			Ok(stream) => Ok(Conn.(stream))
 			Err(err) => Err(TlsErr(err))
 		}
 
@@ -477,19 +477,19 @@ Tls := [].{
 	## unless changed with `with_timeout`). Read and write timeouts set on
 	## `stream` carry over to the TLS stream. Don't use `stream` afterwards:
 	## raw bytes in the middle of the TLS session would break it.
-	wrap_client! : Tcp.Stream, ClientConfig => Try(Stream, [TlsErr(IOErr)])
+	wrap_client! : Tcp.Conn, ClientConfig => Try(Conn, [TlsErr(IOErr)])
 	wrap_client! = |stream, ClientConfig.(config)|
 		match Host.tls_wrap_client!(Tcp.to_socket(stream), config.server_name, config.ca_file, config.alpn, config.timeout_ms, config.cert_file, config.key_file) {
-			Ok(tls) => Ok(Stream.(tls))
+			Ok(tls) => Ok(Conn.(tls))
 			Err(err) => Err(TlsErr(err))
 		}
 
 	## Switch a plain TCP connection to TLS as the server; see `wrap_client!`.
 	## The handshake timeout counts from this call.
-	wrap_server! : Tcp.Stream, ServerConfig => Try(Stream, [TlsErr(IOErr)])
+	wrap_server! : Tcp.Conn, ServerConfig => Try(Conn, [TlsErr(IOErr)])
 	wrap_server! = |stream, ServerConfig.(config)|
 		match Host.tls_wrap_server!(Tcp.to_socket(stream), config.certs, config.alpn, config.handshake_timeout_ms, config.client_ca_file, config.client_auth) {
-			Ok(tls) => Ok(Stream.(tls))
+			Ok(tls) => Ok(Conn.(tls))
 			Err(err) => Err(TlsErr(err))
 		}
 

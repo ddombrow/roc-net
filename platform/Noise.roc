@@ -8,8 +8,8 @@ import IOErr
 ## pattern of Diffie-Hellman operations, followed by encrypted transport
 ## messages.
 ##
-## Over a connection, `handshake!` does it all and gives back a `Noise.Stream`,
-## which has the same methods as `Tcp.Stream` (so `Framing` works over it):
+## Over a connection, `handshake!` does it all and gives back a `Noise.Conn`,
+## which has the same methods as `Tcp.Conn` (so `Framing` works over it):
 ##
 ## ```roc
 ## tcp = Tcp.connect!(address)?
@@ -163,7 +163,7 @@ Noise := [].{
 		with_nonce = |CipherState.(c), n| CipherState.({ ..c, nonce: n })
 
 		## The key, cipher and next nonce, for moving the state into the
-		## host (`Noise.Stream`).
+		## host (`Noise.Conn`).
 		parts : CipherState -> { cipher : Cipher, key : List(U8), nonce : U64 }
 		parts = |CipherState.(c)| c
 	}
@@ -384,7 +384,7 @@ Noise := [].{
 	## An encrypted stream after a handshake: Noise transport messages over a
 	## TCP or Unix stream, each a 2-byte big-endian length and then the
 	## ciphertext (as libp2p-noise frames them). It has the same methods as
-	## `Tcp.Stream`, so code written against those (like `Framing`) works with
+	## `Tcp.Conn`, so code written against those (like `Framing`) works with
 	## it, and one task can read while another writes.
 	##
 	## A write longer than a Noise message holds (65,519 bytes of plaintext)
@@ -395,35 +395,35 @@ Noise := [].{
 	##
 	## Not yet supported: `Select` arms and `Pipe.copy_both!` / `copy_to!`
 	## on it. Every operation fails with `NoiseErr(IOErr)`.
-	Stream :: Host.Socket.{
+	Conn :: Host.Socket.{
 
 		## Read up to `max` bytes of plaintext; an empty list once the other
 		## side has closed the connection. Fails with `NoiseErr(Other(...))` if
 		## a message doesn't authenticate (tampered with, or out of order),
 		## and every read after that fails the same way: the stream can't be
 		## trusted past a bad message, so close it.
-		read! : Stream, U64 => Try(List(U8), [NoiseErr(IOErr)])
-		read! = |Stream.(stream), max| noise_err(Host.socket_read!(stream, max))
+		read! : Conn, U64 => Try(List(U8), [NoiseErr(IOErr)])
+		read! = |Conn.(stream), max| noise_err(Host.socket_read!(stream, max))
 
-		## Like `read!`, reusing `buffer`'s memory (see `Tcp.Stream.read_into!`).
-		read_into! : Stream, List(U8), U64 => Try(List(U8), [NoiseErr(IOErr)])
-		read_into! = |Stream.(stream), buffer, max| noise_err(Host.socket_read_into!(stream, buffer, max))
+		## Like `read!`, reusing `buffer`'s memory (see `Tcp.Conn.read_into!`).
+		read_into! : Conn, List(U8), U64 => Try(List(U8), [NoiseErr(IOErr)])
+		read_into! = |Conn.(stream), buffer, max| noise_err(Host.socket_read_into!(stream, buffer, max))
 
 		## Like `read!`, adding to the end of `buffer` (see
-		## `Tcp.Stream.read_append!`). `Framing` reads this way.
-		read_append! : Stream, List(U8), U64 => Try(List(U8), [NoiseErr(IOErr)])
-		read_append! = |Stream.(stream), buffer, max| noise_err(Host.socket_read_append!(stream, buffer, max))
+		## `Tcp.Conn.read_append!`). `Framing` reads this way.
+		read_append! : Conn, List(U8), U64 => Try(List(U8), [NoiseErr(IOErr)])
+		read_append! = |Conn.(stream), buffer, max| noise_err(Host.socket_read_append!(stream, buffer, max))
 
 		## Encrypt and send all of `bytes`.
-		write! : Stream, List(U8) => Try({}, [NoiseErr(IOErr)])
-		write! = |Stream.(stream), bytes| noise_err(Host.socket_write!(stream, bytes))
+		write! : Conn, List(U8) => Try({}, [NoiseErr(IOErr)])
+		write! = |Conn.(stream), bytes| noise_err(Host.socket_write!(stream, bytes))
 
-		write_str! : Stream, Str => Try({}, [NoiseErr(IOErr)])
+		write_str! : Conn, Str => Try({}, [NoiseErr(IOErr)])
 		write_str! = |stream, text| stream.write!(Str.to_utf8(text))
 
 		## Shut down one or both directions of the connection underneath.
-		shutdown! : Stream, [Read, Write, Both] => Try({}, [NoiseErr(IOErr)])
-		shutdown! = |Stream.(stream), how| {
+		shutdown! : Conn, [Read, Write, Both] => Try({}, [NoiseErr(IOErr)])
+		shutdown! = |Conn.(stream), how| {
 			code =
 				match how {
 					Read => 0
@@ -434,36 +434,36 @@ Noise := [].{
 		}
 
 		## Close the connection now.
-		close! : Stream => {}
-		close! = |Stream.(stream)| {
+		close! : Conn => {}
+		close! = |Conn.(stream)| {
 			_ = Host.socket_shutdown!(stream, 2)
 			{}
 		}
 
-		## Give up on the connection partway through (see `Tcp.Stream.abort!`).
-		abort! : Stream => {}
-		abort! = |Stream.(stream)| Host.socket_abort!(stream)
+		## Give up on the connection partway through (see `Tcp.Conn.abort!`).
+		abort! : Conn => {}
+		abort! = |Conn.(stream)| Host.socket_abort!(stream)
 
-		set_read_timeout! : Stream, [NoTimeout, Millis(U64)] => Try({}, [NoiseErr(IOErr)])
-		set_read_timeout! = |Stream.(stream), timeout| noise_err(Host.socket_set_timeout!(stream, 0, timeout_ms(timeout)))
+		set_read_timeout! : Conn, [NoTimeout, Millis(U64)] => Try({}, [NoiseErr(IOErr)])
+		set_read_timeout! = |Conn.(stream), timeout| noise_err(Host.socket_set_timeout!(stream, 0, timeout_ms(timeout)))
 
-		set_write_timeout! : Stream, [NoTimeout, Millis(U64)] => Try({}, [NoiseErr(IOErr)])
-		set_write_timeout! = |Stream.(stream), timeout| noise_err(Host.socket_set_timeout!(stream, 1, timeout_ms(timeout)))
+		set_write_timeout! : Conn, [NoTimeout, Millis(U64)] => Try({}, [NoiseErr(IOErr)])
+		set_write_timeout! = |Conn.(stream), timeout| noise_err(Host.socket_set_timeout!(stream, 1, timeout_ms(timeout)))
 
-		## For a stream over TCP; see `Tcp.Stream.set_nodelay!`.
-		set_nodelay! : Stream, Bool => Try({}, [NoiseErr(IOErr)])
-		set_nodelay! = |Stream.(stream), enabled| noise_err(Host.tcp_set_nodelay!(stream, enabled))
+		## For a stream over TCP; see `Tcp.Conn.set_nodelay!`.
+		set_nodelay! : Conn, Bool => Try({}, [NoiseErr(IOErr)])
+		set_nodelay! = |Conn.(stream), enabled| noise_err(Host.tcp_set_nodelay!(stream, enabled))
 
-		local_addr! : Stream => Try(Str, [NoiseErr(IOErr)])
-		local_addr! = |Stream.(stream)| noise_err(Host.socket_local_addr!(stream))
+		local_addr! : Conn => Try(Str, [NoiseErr(IOErr)])
+		local_addr! = |Conn.(stream)| noise_err(Host.socket_local_addr!(stream))
 
-		peer_addr! : Stream => Try(Str, [NoiseErr(IOErr)])
-		peer_addr! = |Stream.(stream)| noise_err(Host.socket_peer_addr!(stream))
+		peer_addr! : Conn => Try(Str, [NoiseErr(IOErr)])
+		peer_addr! = |Conn.(stream)| noise_err(Host.socket_peer_addr!(stream))
 
 		## For `Select`: plaintext that has arrived, without waiting
 		## (`Ok(NotReady)` if no whole message has yet).
-		try_read! : Stream, U64 => Try([Data(List(U8)), NotReady], [NoiseErr(IOErr)])
-		try_read! = |Stream.(stream), max|
+		try_read! : Conn, U64 => Try([Data(List(U8)), NotReady], [NoiseErr(IOErr)])
+		try_read! = |Conn.(stream), max|
 			match Host.socket_try_read!(stream, max) {
 				Data(bytes) => Ok(Data(bytes))
 				NotReady => Ok(NotReady)
@@ -471,16 +471,16 @@ Noise := [].{
 			}
 
 		## The host socket, for `Select` and `Pipe`.
-		socket : Stream -> Host.Socket
-		socket = |Stream.(stream)| stream
+		socket : Conn -> Host.Socket
+		socket = |Conn.(stream)| stream
 
 		## What a read reports when the read timeout passes (for `Framing`).
-		timeout_error : Stream -> [NoiseErr(IOErr)]
+		timeout_error : Conn -> [NoiseErr(IOErr)]
 		timeout_error = |_| NoiseErr(TimedOut)
 	}
 
 	## Run a handshake over `stream` (a TCP or Unix stream), and switch it to
-	## Noise transport messages: the `Noise.Stream` to use from then on (don't
+	## Noise transport messages: the `Noise.Conn` to use from then on (don't
 	## use `stream` itself again), the handshake hash, the other side's static
 	## key (if the pattern sends or knows one), and the payloads the other
 	## side sent in its handshake messages.
@@ -496,7 +496,7 @@ Noise := [].{
 	## Reads wait under the stream's own read timeout: set one, since the
 	## other side could otherwise hold the handshake open indefinitely.
 	handshake! : s, Config, List(List(U8)) => Try(
-			{ stream : Stream, handshake_hash : List(U8), remote_static_key : [NoKey, Key(Cryptography.X25519.PublicKey)], payloads : List(List(U8)) },
+			{ stream : Conn, handshake_hash : List(U8), remote_static_key : [NoKey, Key(Cryptography.X25519.PublicKey)], payloads : List(List(U8)) },
 			_,
 		)
 		where [
@@ -525,7 +525,7 @@ Noise := [].{
 				$handshake = next
 			} else {
 				# Exactly the length, then exactly the message: no further, since
-				# what follows is for the Noise.Stream.
+				# what follows is for the Noise.Conn.
 				var $header = []
 				while List.len($header) < 2 {
 					match stream.read!(2 - List.len($header)) {
@@ -561,7 +561,7 @@ Noise := [].{
 	## Switch `stream` (a TCP or Unix stream) to Noise transport messages with
 	## these cipher states, from a handshake done another way (with
 	## `Handshake`'s own methods). Don't use `stream` itself afterwards.
-	wrap! : s, CipherState, CipherState => Try(Stream, [NoiseErr(IOErr)]) where [s.socket : s -> Host.Socket]
+	wrap! : s, CipherState, CipherState => Try(Conn, [NoiseErr(IOErr)]) where [s.socket : s -> Host.Socket]
 	wrap! = |stream, send, receive| {
 		sending = send.parts()
 		receiving = receive.parts()
@@ -571,7 +571,7 @@ Noise := [].{
 				AesGcm => 1
 			}
 		match Host.noise_wrap!(stream.socket(), cipher, sending.key, sending.nonce, receiving.key, receiving.nonce) {
-			Ok(socket) => Ok(Stream.(socket))
+			Ok(socket) => Ok(Conn.(socket))
 			Err(err) => Err(NoiseErr(err))
 		}
 	}

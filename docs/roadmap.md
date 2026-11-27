@@ -261,7 +261,7 @@ Where the pieces go:
 
 | Piece | Where | Its users other than the chat |
 | --- | --- | --- |
-| `Crypto`, the `Noise` handshake and `Noise.Stream` | platform, 0.4 | libp2p (libp2p-noise is XX), any encrypted protocol |
+| `Crypto`, the `Noise` handshake and `Noise.Conn` | platform, 0.4 | libp2p (libp2p-noise is XX), any encrypted protocol |
 | `File`: read, write, append, create owner-only, rename (atomic replace) | platform, 0.5 | keys, config and state for servers and CLI tools; the proxy's routes |
 | stdin as a `Select` arm | platform, 0.5 | any tool reading the terminal and the network at once (an `nc`-style client, a REPL) |
 | identity format, fingerprints, `known_peers`, the protocol, reconnecting | `examples/noise_chat` | none: example code |
@@ -307,7 +307,7 @@ Where the pieces go:
     them.
 - `Noise` in Roc (rev 34, `25519_ChaChaPoly_SHA256`, patterns as token
   tables: XX, NN, NK, IK, XK, psk), a handshake over any stream, and a
-  host-backed `Noise.Stream` (like `src/tls.rs`) so `Framing` works over it.
+  host-backed `Noise.Conn` (like `src/tls.rs`) so `Framing` works over it.
   After the handshake: the remote static key and the handshake hash (for
   channel binding), as the spec defines them. Transport messages framed with
   the usual 2-byte length prefix (as libp2p-noise does), and longer writes
@@ -315,11 +315,11 @@ Where the pieces go:
 - Verify with RFC/NIST vectors, cacophony vectors, and interop against the
   `snow` crate (test-only).
 - **Status (2026-10-01):** implemented on `v0.4-noise` and ready to release: `Cryptography`,
-  `Noise` (the sans-I/O core, `Noise.Stream`, `handshake!`, `wrap!`), the
+  `Noise` (the sans-I/O core, `Noise.Conn`, `handshake!`, `wrap!`), the
   cacophony vectors in `tests/noise`, `Stdin.read_line!` (found by the chat:
   `Stdin.line!` can't tell an empty line from the end of input), and
   `examples/noise_chat`, checked by running two of them against each other.
-  Not yet: `Select`, `copy_both!` and `copy_to!` on a `Noise.Stream`; the
+  Not yet: `Select`, `copy_both!` and `copy_to!` on a `Noise.Conn`; the
   deferred patterns (`NK1` and so on); interop against `snow`.
 - Acceptance: `examples/noise_chat`, a minimal 1:1 chat over XX, written
   against the new API (see "Next use case" above for what may and may not
@@ -344,7 +344,7 @@ besides the chat:
 
 Driven by the chat example, justified without it (see the table above):
 
-- `Select` on `Noise.Stream` (and `Pipe.copy_both!` / `copy_to!` over it):
+- `Select` on `Noise.Conn` (and `Pipe.copy_both!` / `copy_to!` over it):
   a non-blocking read in the host that reassembles partial frames. Users:
   libp2p (yamux over Noise), servers that wait on a Noise connection, timers
   and channels at once. Done: the stream keeps ciphertext until it makes a
@@ -428,7 +428,7 @@ to a roc-net version.
 | `Task`, `Channel`, `Select` | the scheduler |
 | `Pipe`, `Framing` | host-side copies (`Framing.Reader.copy_to!`), and the stream methods every protocol reads with |
 | `Cryptography` (X25519, AEADs, Ed25519) | AWS-LC, native |
-| `Noise` | `Noise.Stream` is a stream kind the host knows (partial messages for `Select`, `Pipe`); the handshake is pure, but produces that stream |
+| `Noise` | `Noise.Conn` is a stream kind the host knows (partial messages for `Select`, `Pipe`); the handshake is pure, but produces that stream |
 | `Bytes`; `Cryptography.HmacSha256` and `HkdfSha256` | pure, and would be packages if written today; kept, as moving them would break every user for little gain |
 | `IOErr`, `Host` | the platform's own types |
 

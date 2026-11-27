@@ -4,7 +4,7 @@ import IOErr
 ## Unix domain stream sockets: connections between processes on the same
 ## machine, addressed by a file path such as `"/tmp/app.sock"`.
 ##
-## Streams have the same methods as `Tcp.Stream` (except `set_nodelay!`), so
+## Connections have the same methods as `Tcp.Conn` (except `set_nodelay!`), so
 ## code written against those methods works with either.
 ##
 ## Sockets close automatically once nothing refers to them any more. Every
@@ -16,19 +16,19 @@ Unix := [].{
 	Listener :: Host.Socket.{
 
 		## Block until a client connects.
-		accept! : Listener => Try(Stream, [UnixErr(IOErr)])
+		accept! : Listener => Try(Conn, [UnixErr(IOErr)])
 		accept! = |Listener.(listener)|
 			match Host.socket_accept!(listener) {
-				Ok(stream) => Ok(Stream.(stream))
+				Ok(stream) => Ok(Conn.(stream))
 				Err(err) => Err(UnixErr(err))
 			}
 
 		## For `Select`: a waiting connection, without waiting for one
 		## (`Ok(NotReady)` if there's none yet).
-		try_accept! : Listener => Try([Accepted(Stream), NotReady], [UnixErr(IOErr)])
+		try_accept! : Listener => Try([Accepted(Conn), NotReady], [UnixErr(IOErr)])
 		try_accept! = |Listener.(listener)|
 			match Host.socket_try_accept!(listener) {
-				Accepted(stream) => Ok(Accepted(Stream.(stream)))
+				Accepted(stream) => Ok(Accepted(Conn.(stream)))
 				NotReady => Ok(NotReady)
 				Failed(err) => Err(UnixErr(err))
 			}
@@ -51,12 +51,12 @@ Unix := [].{
 	}
 
 	## A connected Unix domain stream.
-	Stream :: Host.Socket.{
+	Conn :: Host.Socket.{
 
 		## Read up to `max` bytes. Returns an empty list once the peer has closed
 		## its side of the connection.
-		read! : Stream, U64 => Try(List(U8), [UnixErr(IOErr)])
-		read! = |Stream.(stream), max| unix_err(Host.socket_read!(stream, max))
+		read! : Conn, U64 => Try(List(U8), [UnixErr(IOErr)])
+		read! = |Conn.(stream), max| unix_err(Host.socket_read!(stream, max))
 
 		## Like `read!`, but reuse `buffer`'s memory for the result: its old
 		## contents are replaced by the (up to `max`) bytes that arrived, and an
@@ -78,27 +78,27 @@ Unix := [].{
 		## something does (say, you kept an earlier result), you get a new list
 		## instead and the old one is left as it was. Either way it's correct;
 		## reuse only makes it faster.
-		read_into! : Stream, List(U8), U64 => Try(List(U8), [UnixErr(IOErr)])
-		read_into! = |Stream.(stream), buffer, max| unix_err(Host.socket_read_into!(stream, buffer, max))
+		read_into! : Conn, List(U8), U64 => Try(List(U8), [UnixErr(IOErr)])
+		read_into! = |Conn.(stream), buffer, max| unix_err(Host.socket_read_into!(stream, buffer, max))
 
 		## Like `read_into!`, but add the bytes that arrived to the end of
 		## `buffer` instead of replacing its contents. If the length didn't
 		## change, the peer closed the stream. `Framing` reads this way.
-		read_append! : Stream, List(U8), U64 => Try(List(U8), [UnixErr(IOErr)])
-		read_append! = |Stream.(stream), buffer, max| unix_err(Host.socket_read_append!(stream, buffer, max))
+		read_append! : Conn, List(U8), U64 => Try(List(U8), [UnixErr(IOErr)])
+		read_append! = |Conn.(stream), buffer, max| unix_err(Host.socket_read_append!(stream, buffer, max))
 
 		## Write all of `bytes` to the stream.
-		write! : Stream, List(U8) => Try({}, [UnixErr(IOErr)])
-		write! = |Stream.(stream), bytes| unix_err(Host.socket_write!(stream, bytes))
+		write! : Conn, List(U8) => Try({}, [UnixErr(IOErr)])
+		write! = |Conn.(stream), bytes| unix_err(Host.socket_write!(stream, bytes))
 
 		## Write `text` encoded as UTF-8.
-		write_str! : Stream, Str => Try({}, [UnixErr(IOErr)])
+		write_str! : Conn, Str => Try({}, [UnixErr(IOErr)])
 		write_str! = |stream, text| stream.write!(Str.to_utf8(text))
 
 		## Shut down one or both directions while keeping the stream usable in
-		## the other. See `Tcp.Stream.shutdown!`.
-		shutdown! : Stream, [Read, Write, Both] => Try({}, [UnixErr(IOErr)])
-		shutdown! = |Stream.(stream), how| {
+		## the other. See `Tcp.Conn.shutdown!`.
+		shutdown! : Conn, [Read, Write, Both] => Try({}, [UnixErr(IOErr)])
+		shutdown! = |Conn.(stream), how| {
 			code =
 				match how {
 					Read => 0
@@ -110,8 +110,8 @@ Unix := [].{
 
 		## For `Select`: what has arrived, without waiting (`Ok(NotReady)` if
 		## nothing has yet).
-		try_read! : Stream, U64 => Try([Data(List(U8)), NotReady], [UnixErr(IOErr)])
-		try_read! = |Stream.(stream), max|
+		try_read! : Conn, U64 => Try([Data(List(U8)), NotReady], [UnixErr(IOErr)])
+		try_read! = |Conn.(stream), max|
 			match Host.socket_try_read!(stream, max) {
 				Data(bytes) => Ok(Data(bytes))
 				NotReady => Ok(NotReady)
@@ -119,54 +119,54 @@ Unix := [].{
 			}
 
 		## The host socket, for `Select` to wait on.
-		socket : Stream -> Host.Socket
-		socket = |Stream.(stream)| stream
+		socket : Conn -> Host.Socket
+		socket = |Conn.(stream)| stream
 
 		## What a read reports when the stream's read timeout passes, for
 		## `Select` to report it the same way.
-		timeout_error : Stream -> [UnixErr(IOErr)]
+		timeout_error : Conn -> [UnixErr(IOErr)]
 		timeout_error = |_| UnixErr(TimedOut)
 
 		## Close the connection now instead of waiting for the stream to be
 		## dropped. Any task blocked reading this stream wakes up and sees the
 		## end of the stream, and later reads and writes fail.
-		close! : Stream => {}
-		close! = |Stream.(stream)| {
+		close! : Conn => {}
+		close! = |Conn.(stream)| {
 			_ = Host.socket_shutdown!(stream, 2)
 			{}
 		}
 
 		## Give up on the connection partway through (see
-		## `Tcp.Stream.abort!`). Unix sockets have no reset, so the peer sees
+		## `Tcp.Conn.abort!`). Unix sockets have no reset, so the peer sees
 		## the end of the stream, as with `close!`; it's here so code over
 		## any kind of stream can call it.
-		abort! : Stream => {}
-		abort! = |Stream.(stream)| Host.socket_abort!(stream)
+		abort! : Conn => {}
+		abort! = |Conn.(stream)| Host.socket_abort!(stream)
 
 		## Make reads fail with `TimedOut` if no data arrives in time.
-		set_read_timeout! : Stream, [NoTimeout, Millis(U64)] => Try({}, [UnixErr(IOErr)])
-		set_read_timeout! = |Stream.(stream), timeout| unix_err(Host.socket_set_timeout!(stream, 0, timeout_ms(timeout)))
+		set_read_timeout! : Conn, [NoTimeout, Millis(U64)] => Try({}, [UnixErr(IOErr)])
+		set_read_timeout! = |Conn.(stream), timeout| unix_err(Host.socket_set_timeout!(stream, 0, timeout_ms(timeout)))
 
 		## Make writes fail with `TimedOut` if the peer stops accepting data.
-		set_write_timeout! : Stream, [NoTimeout, Millis(U64)] => Try({}, [UnixErr(IOErr)])
-		set_write_timeout! = |Stream.(stream), timeout| unix_err(Host.socket_set_timeout!(stream, 1, timeout_ms(timeout)))
+		set_write_timeout! : Conn, [NoTimeout, Millis(U64)] => Try({}, [UnixErr(IOErr)])
+		set_write_timeout! = |Conn.(stream), timeout| unix_err(Host.socket_set_timeout!(stream, 1, timeout_ms(timeout)))
 
 		## This end's path. A connecting client usually has no path, so this is
 		## often the empty string.
-		local_addr! : Stream => Try(Str, [UnixErr(IOErr)])
-		local_addr! = |Stream.(stream)| unix_err(Host.socket_local_addr!(stream))
+		local_addr! : Conn => Try(Str, [UnixErr(IOErr)])
+		local_addr! = |Conn.(stream)| unix_err(Host.socket_local_addr!(stream))
 
 		## The other end's path (empty if it has none).
-		peer_addr! : Stream => Try(Str, [UnixErr(IOErr)])
-		peer_addr! = |Stream.(stream)| unix_err(Host.socket_peer_addr!(stream))
+		peer_addr! : Conn => Try(Str, [UnixErr(IOErr)])
+		peer_addr! = |Conn.(stream)| unix_err(Host.socket_peer_addr!(stream))
 
 		## Who is at the other end, as the operating system recorded it when
 		## they connected: their user and group ids, and their process id
 		## (`Unknown` where the system doesn't say, as macOS doesn't once the
 		## peer has disconnected). The peer can't forge these, so a local
 		## service can use them to decide what a client may do.
-		peer_credentials! : Stream => Try({ uid : U32, gid : U32, pid : [Pid(I32), Unknown] }, [UnixErr(IOErr)])
-		peer_credentials! = |Stream.(stream)|
+		peer_credentials! : Conn => Try({ uid : U32, gid : U32, pid : [Pid(I32), Unknown] }, [UnixErr(IOErr)])
+		peer_credentials! = |Conn.(stream)|
 			match Host.unix_peer_credentials!(stream) {
 				Ok({ uid, gid, pid }) => Ok({ uid, gid, pid: if pid < 0 Unknown else Pid(pid) })
 				Err(err) => Err(UnixErr(err))
@@ -176,18 +176,18 @@ Unix := [].{
 		## holds for this socket before the sender has to wait (or, for UDP,
 		## before datagrams are dropped). It may adjust the size (Linux doubles
 		## it, for its own bookkeeping); `recv_buffer_size!` says what it chose.
-		set_recv_buffer_size! : Stream, U64 => Try({}, [UnixErr(IOErr)])
-		set_recv_buffer_size! = |Stream.(handle), bytes| unix_err(Host.socket_set_buffer_size!(handle, 0, bytes))
+		set_recv_buffer_size! : Conn, U64 => Try({}, [UnixErr(IOErr)])
+		set_recv_buffer_size! = |Conn.(handle), bytes| unix_err(Host.socket_set_buffer_size!(handle, 0, bytes))
 
 		## Ask for a send buffer of `bytes` (see `set_recv_buffer_size!`).
-		set_send_buffer_size! : Stream, U64 => Try({}, [UnixErr(IOErr)])
-		set_send_buffer_size! = |Stream.(handle), bytes| unix_err(Host.socket_set_buffer_size!(handle, 1, bytes))
+		set_send_buffer_size! : Conn, U64 => Try({}, [UnixErr(IOErr)])
+		set_send_buffer_size! = |Conn.(handle), bytes| unix_err(Host.socket_set_buffer_size!(handle, 1, bytes))
 
-		recv_buffer_size! : Stream => Try(U64, [UnixErr(IOErr)])
-		recv_buffer_size! = |Stream.(handle)| unix_err(Host.socket_buffer_size!(handle, 0))
+		recv_buffer_size! : Conn => Try(U64, [UnixErr(IOErr)])
+		recv_buffer_size! = |Conn.(handle)| unix_err(Host.socket_buffer_size!(handle, 0))
 
-		send_buffer_size! : Stream => Try(U64, [UnixErr(IOErr)])
-		send_buffer_size! = |Stream.(handle)| unix_err(Host.socket_buffer_size!(handle, 1))
+		send_buffer_size! : Conn => Try(U64, [UnixErr(IOErr)])
+		send_buffer_size! = |Conn.(handle)| unix_err(Host.socket_buffer_size!(handle, 1))
 	}
 
 	## Timeouts for the streams a listener accepts, so a client that goes
@@ -241,16 +241,16 @@ Unix := [].{
 
 	## Connect to the socket file at `path`, giving up after 30 seconds; see
 	## `connect_timeout!`.
-	connect! : Str => Try(Stream, [UnixErr(IOErr)])
+	connect! : Str => Try(Conn, [UnixErr(IOErr)])
 	connect! = |path| connect_timeout!(path, Millis(30000))
 
 	## Connect to the socket file at `path`, giving up with `TimedOut` after
 	## `timeout`. Connecting normally succeeds or fails at once; it waits only
 	## while the listener's queue of unaccepted connections is full.
-	connect_timeout! : Str, [Millis(U64)] => Try(Stream, [UnixErr(IOErr)])
+	connect_timeout! : Str, [Millis(U64)] => Try(Conn, [UnixErr(IOErr)])
 	connect_timeout! = |path, Millis(ms)|
 		match Host.unix_connect!(path, timeout_ms(Millis(ms))) {
-			Ok(stream) => Ok(Stream.(stream))
+			Ok(stream) => Ok(Conn.(stream))
 			Err(err) => Err(UnixErr(err))
 		}
 
