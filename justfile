@@ -198,6 +198,24 @@ build-signal-tests: build
     @mkdir -p {{bin_dir}}
     roc build tests/signals/main.roc --output={{bin_dir}}/signals
 
+# Run tests/specialization_bug in every build mode; fails while the compiler still has the bug
+specialization-bug: build
+    #!/usr/bin/env bash
+    set -uo pipefail
+    mkdir -p {{bin_dir}}
+    out={{bin_dir}}/specialization_bug
+    status=0
+    for opt in "--opt=speed" "--opt=speed --specialize=no" "--opt=size" "--opt=dev" "--opt=interpreter"; do
+        roc build $opt tests/specialization_bug/main.roc --output=$out >/dev/null 2>&1 || { echo "$opt: build failed"; status=1; continue; }
+        if result=$($out 2>&1); then
+            printf '%-30s ok\n' "$opt"
+        else
+            printf '%-30s %s\n' "$opt" "$result"
+            status=1
+        fi
+    done
+    exit $status
+
 # Build the `Log` test program (tests/log) next to net_tests, where
 # scripts/run_net_tests.sh finds it
 build-log-tests: build
