@@ -260,7 +260,6 @@ Select := [].{
 						}
 				}
 			}
-			crash "unreachable: the loop above only exits by returning"
 		}
 	}
 

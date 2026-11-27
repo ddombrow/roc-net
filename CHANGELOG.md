@@ -2,7 +2,24 @@
 
 Releases are published on
 [GitLab](https://gitlab.com/ddombrow/roc-net/-/releases). Each one names the
-Roc nightly it's built for; apps must use that nightly.
+Roc compiler it's built for; apps must use that compiler.
+
+## Unreleased
+
+Built for Roc `0.1.0-RC2` (0.7.0 was built for
+`nightly-2026-09-29-7f11a82`). Apps must move to the new compiler: change
+`roc: "..."` in the app header to `"0.1.0-RC2"`.
+
+Breaking:
+
+- Linux musl builds link as static PIE, which Roc 0.1.0 always does: the
+  platform ships musl's `rcrt1.o` instead of `crt1.o`, from the template's
+  new linker-input release.
+
+Changed:
+
+- `IOErr` opts into `==` and hashing (`is_eq : _`, `to_hash : _`): Roc 0.1.0
+  no longer gives nominal types equality automatically.
 
 ## 0.7.0
 

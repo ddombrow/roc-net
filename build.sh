@@ -103,11 +103,10 @@ build_target_native() {
     if [[ "$target_name" == *"musl"* ]]; then
         # Linux: need explicit musl target
         rustup target add "$rust_triple" 2>/dev/null || true
-        cargo build --release --locked --lib --target "$rust_triple"
+        with_cross_c_compiler "$target_name" cargo build --release --locked --lib --target "$rust_triple"
         mkdir -p "platform/targets/$target_name"
         cp "target/$rust_triple/release/libhost.a" "platform/targets/$target_name/"
         strip_host "platform/targets/$target_name/libhost.a"
-    strip_host "platform/targets/$target_name/libhost.a"
     else
         # macOS: native is fine
         cargo build --release --locked --lib
@@ -138,7 +137,7 @@ while [ "$#" -gt 0 ]; do
     esac
 done
 
-# Linux musl targets link against a verified C runtime (crt1.o, libc.a, ...).
+# Linux musl targets link against a verified C runtime (rcrt1.o, libc.a, ...).
 fetch_runtime() {
     if [ -n "$RUNTIME_CANDIDATE_PATH" ]; then
         python3 ci/runtime.py install-candidate "$RUNTIME_CANDIDATE_PATH"

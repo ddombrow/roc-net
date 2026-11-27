@@ -1,4 +1,4 @@
-app [main!] { roc: "nightly-2026-09-29-7f11a82", pf: platform "../../platform/main.roc" }
+app [main!] { roc: "0.1.0-RC2", pf: platform "../../platform/main.roc" }
 
 import pf.Framing
 import pf.Random
@@ -63,7 +63,6 @@ retry! = |policy, attempt!| {
 			Err(err) => return Err(GaveUp({ attempts: $tries, last: Str.inspect(err) }))
 		}
 	}
-	crash "unreachable: the loop only exits by returning"
 }
 
 ## Errors that can clear up on their own: nothing listening yet, a

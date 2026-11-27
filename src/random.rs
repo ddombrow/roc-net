@@ -3,6 +3,7 @@
 
 use std::ffi::c_void;
 use std::mem::{size_of, ManuallyDrop};
+use std::ptr::NonNull;
 use std::sync::OnceLock;
 
 use crate::roc_host;
@@ -62,12 +63,12 @@ fn check_layout() {
     CHECKED.get_or_init(|| {
         // The buffer, then what the glue asked the allocator for.
         let mut probe = [0usize; 8];
-        extern "C" fn probe_alloc(host: *mut RocHost, length: usize, alignment: usize) -> *mut c_void {
+        extern "C" fn probe_alloc(host: *mut RocHost, length: usize, alignment: usize) -> NonNull<c_void> {
             unsafe {
                 let probe = (*host).env as *mut usize;
                 *probe.add(6) = length;
                 *probe.add(7) = alignment;
-                probe as *mut c_void
+                NonNull::new_unchecked(probe as *mut c_void)
             }
         }
         let host = roc_host();

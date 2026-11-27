@@ -14,11 +14,11 @@ Started from [roc-platform-template-rust](https://github.com/lukewilliamboswell/
 ## Using roc-net
 
 Each [release](https://gitlab.com/ddombrow/roc-net/-/releases) lists the
-platform's URL and the Roc nightly it's built for. Use them in your app's
+platform's URL and the Roc version it's built for. Use them in your app's
 header:
 
 ```roc
-app [main!] { roc: "nightly-2026-09-29-7f11a82", pf: platform "<release URL>" }
+app [main!] { roc: "0.1.0-RC2", pf: platform "<release URL>" }
 
 import pf.Stdout
 import pf.Tcp
@@ -32,8 +32,8 @@ main! = |_args| {
 }
 ```
 
-Roc's new compiler changes quickly, and a release works with exactly the
-nightly it names. Released bundles build for macOS (arm64, x86-64) and
+Roc's compiler changes quickly, and a release works with exactly the
+compiler version it names. Released bundles build for macOS (arm64, x86-64) and
 static Linux (musl: arm64, x86-64; the programs run on any distribution).
 The glibc Linux targets need a build from source (see below).
 
@@ -69,12 +69,12 @@ complete programs, and `just docs` builds the full reference.
 - Docker with Compose, only for `just linux-test`. On an Apple Silicon Mac the
   x86-64 builds run under emulation, which must be Rosetta (Colima:
   `colima start --vz-rosetta`); QEMU mis-runs Roc's default x86-64 code.
-- Roc `nightly-2026-09-29-7f11a82`, the compiler pinned in `platform/main.roc`
+- Roc `0.1.0-RC2`, the compiler pinned in `platform/main.roc`
 
 Common tasks use [just](https://github.com/casey/just). Run `just` to list them.
 
 ```bash
-just setup                 # download the pinned nightly into .tools/ (needs gh)
+just setup                 # download the pinned compiler into .tools/
 just build                 # build the Rust host
 just check                 # type-check every example
 just build-examples        # build every example into target/examples/

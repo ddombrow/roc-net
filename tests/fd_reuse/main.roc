@@ -1,4 +1,4 @@
-app [main!] { roc: "nightly-2026-09-29-7f11a82", pf: platform "../../platform/main.roc" }
+app [main!] { roc: "0.1.0-RC2", pf: platform "../../platform/main.roc" }
 
 # Stress for a lost wake-up: sockets closing while others open, so
 # descriptor numbers are reused constantly. Unix sockets, so the stress
@@ -34,7 +34,6 @@ main! = |args| {
 				Ok({})
 			})
 		}
-		Ok({})
 	})?
 	started = Time.now!()
 	until = seconds * 1000

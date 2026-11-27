@@ -1,4 +1,4 @@
-app [main!] { roc: "nightly-2026-09-29-7f11a82", pf: platform "../../platform/main.roc" }
+app [main!] { roc: "0.1.0-RC2", pf: platform "../../platform/main.roc" }
 
 import pf.Bytes
 import pf.Channel
@@ -755,6 +755,13 @@ channel_producer_ends! = || {
 
 channel_many_producers! = || {
 	(tx, rx) = Channel.new!(8)?
+	# Spawn from a helper: the sender is released when it returns, the latest
+	# moment Channel promises. Within this function, the moment isn't fixed.
+	spawn_producers!(tx)?
+	expect_eq(sum_until_closed!(rx), (1000, 499500))
+}
+
+spawn_producers! = |tx| {
 	for producer in U64.until(0, 4) {
 		_ = Task.spawn!(|| {
 			for n in U64.until(0, 250) {
@@ -763,7 +770,7 @@ channel_many_producers! = || {
 			Ok({})
 		})?
 	}
-	expect_eq(sum_until_closed!(rx), (1000, 499500))
+	Ok({})
 }
 
 # With room for one value, the producer has to wait for the consumer for
@@ -1318,7 +1325,6 @@ write_timeout! = || {
 			while True {
 				stream.write!(chunk)?
 			}
-			Ok({})
 		},
 	)?
 	not_reading = Tcp.connect!(address)?
@@ -1859,7 +1865,6 @@ task_cancel_sleep_loop! = || {
 		while True {
 			Time.sleep!(Time.millis(5))?
 		}
-		Ok({})
 	})?
 	Time.sleep!(Time.millis(30))?
 	start = Time.now!()
@@ -2278,7 +2283,6 @@ tls_reporting_server! = |config| {
 				Ok({})
 			})
 		}
-		Ok({})
 	})?
 	Ok((address, report))
 }
@@ -2570,7 +2574,6 @@ read_until_end_or_error! = |stream| {
 			Err(err) => return (Err(err), $count)
 		}
 	}
-	(Ok({}), $count)
 }
 
 # The must-not-happen case for a TLS terminator: a truncated response
@@ -2735,7 +2738,6 @@ copy_both_many_sessions! = || {
 				Ok({})
 			})
 		}
-		Ok({})
 	})?
 	(front, front_address) = listen_anywhere!()?
 	_ = Task.spawn!(|| {
@@ -2747,7 +2749,6 @@ copy_both_many_sessions! = || {
 				Ok({})
 			})
 		}
-		Ok({})
 	})?
 	var $clients = []
 	for i in U64.until(0, 32) {

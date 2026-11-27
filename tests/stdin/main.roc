@@ -1,4 +1,4 @@
-app [main!] { roc: "nightly-2026-09-29-7f11a82", pf: platform "../../platform/main.roc" }
+app [main!] { roc: "0.1.0-RC2", pf: platform "../../platform/main.roc" }
 
 # Checks for reading stdin through `Select` and `Stdin`, run by
 # scripts/run_net_tests.sh with this input: "first", then (once this

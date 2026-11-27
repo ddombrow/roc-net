@@ -1,4 +1,4 @@
-app [main!] { roc: "nightly-2026-09-29-7f11a82", pf: platform "../../platform/main.roc" }
+app [main!] { roc: "0.1.0-RC2", pf: platform "../../platform/main.roc" }
 
 import pf.Framing
 import pf.Stdout
@@ -29,8 +29,6 @@ main! = |args| {
 		stream = listener.accept!()?
 		_ = Task.spawn!(|| serve!(stream))
 	}
-
-	Ok({})
 }
 
 serve! = |stream|

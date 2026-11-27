@@ -22,7 +22,7 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parent.parent
 TARGETS = {"x64musl": "x86_64-linux-musl", "arm64musl": "aarch64-linux-musl"}
-LIBRARIES = ("crt1.o", "libc.a", "libunwind.a", "libzigc.a", "libcompiler_rt.a")
+LIBRARIES = ("rcrt1.o", "libc.a", "libunwind.a", "libzigc.a", "libcompiler_rt.a")
 ARTIFACT = "linux-runtime.tar.gz"
 WORKFLOW = ".github/workflows/runtime-release.yml"
 REPOSITORY = "lukewilliamboswell/roc-platform-template-rust"
@@ -94,15 +94,20 @@ def link_smoke(zig, libraries, target, output, env):
     """Link only the supplied runtime files, never implicit Zig runtime libraries."""
     triple = TARGETS[target]
     obj = output.with_suffix(".o")
-    command([zig, "cc", "-target", triple, "-mcpu=baseline", "-O2", "-funwind-tables",
+    command([zig, "cc", "-target", triple, "-mcpu=baseline", "-O2", "-fPIE", "-funwind-tables",
              "-c", ROOT / "runtime/smoke.c", "-o", obj], env=env)
-    command([zig, "cc", "-target", triple, "-static", "-nostdlib", libraries / "crt1.o",
+    command([zig, "cc", "-target", triple, "-static", "-pie", "-nostdlib", libraries / "rcrt1.o",
              obj, libraries / "libunwind.a", libraries / "libc.a", libraries / "libzigc.a",
              libraries / "libcompiler_rt.a", "-o", output], env=env)
 
 
 def build(output):
-    """Zig compiles its vendored C/assembly sources into a fresh cache per target."""
+    """Zig compiles its vendored C/assembly sources into a fresh cache per target.
+
+    Roc (0.1.0 and later) links every Linux executable as PIE, so the runtime
+    is built for static PIE: position-independent archives and musl's
+    self-relocating startup file, rcrt1.o.
+    """
     source = read_json(ROOT / "runtime/source.json")
     output = output.resolve()
     output.mkdir(parents=True, exist_ok=True)
@@ -123,10 +128,10 @@ def build(output):
             env = zig_env(cache)
             log = output / f"build-{target}.log"
             with log.open("w") as handle:
-                command([zig, "cc", "-target", triple, "-mcpu=baseline", "-static", "-O2",
+                command([zig, "cc", "-target", triple, "-mcpu=baseline", "-static", "-pie", "-fPIE", "-O2",
                          "-funwind-tables", "-lunwind", "-v", ROOT / "runtime/smoke.c",
                          "-o", work / f"smoke-{target}"], env=env, stdout=handle, stderr=subprocess.STDOUT)
-            # The cache contains intermediate crt1.o files as well. Select exactly
+            # The cache contains intermediate startup files as well. Select exactly
             # the files from Zig's final linker command, never the first glob match.
             links = [shlex.split(line) for line in log.read_text().splitlines()
                      if line.startswith("ld.lld ") and f"-o {work / f'smoke-{target}'} " in line]

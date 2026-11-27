@@ -7,6 +7,7 @@
 
 use std::alloc::Layout;
 use std::ffi::c_void;
+use std::ptr::NonNull;
 use std::mem::{align_of, size_of};
 
 use crate::roc_platform_abi::RocHost;
@@ -44,15 +45,11 @@ fn out_of_memory(what: &str) -> ! {
 
 /// The allocator Roc code and the glue use: [`try_alloc`], ending the
 /// program if it fails (Roc has no way to go on without the memory).
-pub extern "C" fn alloc(_roc_host: *mut RocHost, length: usize, alignment: usize) -> *mut c_void {
-    let ptr = try_alloc(length, alignment);
-    if ptr.is_null() {
-        out_of_memory("roc_alloc");
-    }
-    ptr
+pub extern "C" fn alloc(_roc_host: *mut RocHost, length: usize, alignment: usize) -> NonNull<c_void> {
+    NonNull::new(try_alloc(length, alignment)).unwrap_or_else(|| out_of_memory("roc_alloc"))
 }
 
-pub extern "C" fn realloc(_roc_host: *mut RocHost, ptr: *mut c_void, new_length: usize, alignment: usize) -> *mut c_void {
+pub extern "C" fn realloc(_roc_host: *mut RocHost, ptr: *mut c_void, new_length: usize, alignment: usize) -> NonNull<c_void> {
     let align = alignment.max(align_of::<usize>());
     unsafe {
         let old_total = *((ptr as *const u8).sub(size_of::<usize>()) as *const usize);
@@ -63,6 +60,6 @@ pub extern "C" fn realloc(_roc_host: *mut RocHost, ptr: *mut c_void, new_length:
         }
         let user = base.add(align);
         *(user.sub(size_of::<usize>()) as *mut usize) = new_total;
-        user as *mut c_void
+        NonNull::new_unchecked(user as *mut c_void)
     }
 }

@@ -1,4 +1,4 @@
-app [main!] { roc: "nightly-2026-09-29-7f11a82", pf: platform "../../platform/main.roc" }
+app [main!] { roc: "0.1.0-RC2", pf: platform "../../platform/main.roc" }
 
 import pf.Stdout
 import pf.Task
@@ -27,8 +27,6 @@ main! = |args| {
 		# At the task limit this fails and drops the connection; the server keeps going.
 		_ = Task.spawn!(|| echo!(stream))
 	}
-
-	Ok({})
 }
 
 echo! = |stream| {

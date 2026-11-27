@@ -26,4 +26,8 @@ IOErr := [
 	Unsupported,
 	## Any other error, with the operating system's description.
 	Other(Str),
-]
+].{
+	## Compare errors with `==` (the compiler writes these from the tags).
+	is_eq : _
+	to_hash : _
+}

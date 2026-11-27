@@ -1,4 +1,4 @@
-app [main!] { roc: "nightly-2026-09-29-7f11a82", pf: platform "../../platform/main.roc" }
+app [main!] { roc: "0.1.0-RC2", pf: platform "../../platform/main.roc" }
 
 import pf.Select
 import pf.Stderr
@@ -94,7 +94,6 @@ accept_loop! = |listener, route!| {
 			Ok({})
 		})
 	}
-	Ok({})
 }
 
 ## Copy between `client` and its backend until both are done, and log how

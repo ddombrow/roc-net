@@ -1,4 +1,4 @@
-app [main!] { roc: "nightly-2026-09-29-7f11a82", pf: platform "../../platform/main.roc" }
+app [main!] { roc: "0.1.0-RC2", pf: platform "../../platform/main.roc" }
 
 import pf.Stdout
 import pf.Udp
@@ -25,6 +25,4 @@ main! = |args| {
 		received = socket.recv_from!(65536)?
 		socket.send_to!(received.bytes, received.from)?
 	}
-
-	Ok({})
 }

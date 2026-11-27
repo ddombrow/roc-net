@@ -1,4 +1,4 @@
-app [main!] { roc: "nightly-2026-09-29-7f11a82", pf: platform "../../platform/main.roc" }
+app [main!] { roc: "0.1.0-RC2", pf: platform "../../platform/main.roc" }
 
 import pf.Stdout
 import pf.Task
@@ -36,8 +36,6 @@ main! = |args| {
 			})
 		})
 	}
-
-	Ok({})
 }
 
 ## Copy bytes from `from` to `to`. When `from` ends, pass that on (`to` stops

@@ -1,4 +1,4 @@
-app [main!] { roc: "nightly-2026-09-29-7f11a82", pf: platform "../../platform/main.roc" }
+app [main!] { roc: "0.1.0-RC2", pf: platform "../../platform/main.roc" }
 
 # Checks for catching signals, run by scripts/run_net_tests.sh, which sends
 # them with kill(1) as this program asks: it creates the file named by

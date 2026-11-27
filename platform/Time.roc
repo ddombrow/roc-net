@@ -84,9 +84,9 @@ Time := [].{
 			{ year, month, day } = civil_from_days(days)
 			hours = of_day // 3600000
 			minutes = (of_day // 60000) % 60
-			seconds = (of_day // 1000) % 60
-			millis = of_day % 1000
-			"${pad(year, 4)}-${pad(month, 2)}-${pad(day, 2)}T${pad(hours, 2)}:${pad(minutes, 2)}:${pad(seconds, 2)}.${pad(millis, 3)}Z"
+			secs = (of_day // 1000) % 60
+			ms_part = of_day % 1000
+			"${pad(year, 4)}-${pad(month, 2)}-${pad(day, 2)}T${pad(hours, 2)}:${pad(minutes, 2)}:${pad(secs, 2)}.${pad(ms_part, 3)}Z"
 		}
 
 		## Whether this moment is before `other`.

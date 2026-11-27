@@ -17,7 +17,7 @@ The lock authorizes bytes; the cache merely avoids network traffic.
 
 `source.json` pins the Zig 0.16.0 distribution and source archive by SHA-256. The
 producer builds `x64musl` and `arm64musl` in separate empty caches and selects the
-five files from Zig's final link command: `crt1.o`, `libc.a`, `libunwind.a`,
+five files from Zig's final link command: `rcrt1.o` (static-PIE startup), `libc.a`, `libunwind.a`,
 `libzigc.a`, and `libcompiler_rt.a`. Each target archive also contains licenses
 and an inner manifest with per-file hashes.
 

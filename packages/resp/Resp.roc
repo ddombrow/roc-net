@@ -85,7 +85,7 @@ Resp := [].{
 			BigNumber(digits) => line("(", digits)
 			BulkError(bytes) => bulk("!", bytes)
 			Verbatim({ format, text }) => bulk("=", List.concat(Str.to_utf8("${format}:"), text))
-			Map(pairs) => List.fold(pairs, line("%", List.len(pairs).to_str()), |out, (k, v)| List.concat(List.concat(out, encode(k)), encode(v)))
+			Map(entries) => List.fold(entries, line("%", List.len(entries).to_str()), |out, (k, v)| List.concat(List.concat(out, encode(k)), encode(v)))
 			Set(items) => aggregate("~", items)
 			Push(items) => aggregate(">", items)
 		}

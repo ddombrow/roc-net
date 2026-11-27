@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install the Linux musl runtime files (crt1.o, libc.a, ...) needed to build
+"""Install the Linux musl runtime files (rcrt1.o, libc.a, ...) needed to build
 Linux binaries, from the release pinned in runtime/link-inputs.lock.json.
 
 This is `ci/runtime.py fetch` minus its producer-fingerprint check, which

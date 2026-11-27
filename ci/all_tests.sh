@@ -220,7 +220,7 @@ target_inputs_for_roc() {
       echo '"libhost.a", app'
       ;;
     x64musl|arm64musl)
-      echo '"crt1.o", "libhost.a", "libunwind.a", app, "libc.a", "libzigc.a", "libcompiler_rt.a"'
+      echo '"rcrt1.o", "libhost.a", "libunwind.a", app, "libc.a", "libzigc.a", "libcompiler_rt.a"'
       ;;
     *)
       echo "Unknown target: $1" >&2
@@ -241,7 +241,7 @@ copy_native_target_files() {
       cp "platform/targets/$native_target/libhost.a" "$target_dir/"
       ;;
     x64musl|arm64musl)
-      cp "platform/targets/$native_target/crt1.o" "$target_dir/"
+      cp "platform/targets/$native_target/rcrt1.o" "$target_dir/"
       cp "platform/targets/$native_target/libhost.a" "$target_dir/"
       cp "platform/targets/$native_target/libunwind.a" "$target_dir/"
       cp "platform/targets/$native_target/libc.a" "$target_dir/"

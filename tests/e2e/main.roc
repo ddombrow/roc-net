@@ -1,4 +1,4 @@
-app [main!] { roc: "nightly-2026-09-29-7f11a82", pf: platform "../../platform/main.roc" }
+app [main!] { roc: "0.1.0-RC2", pf: platform "../../platform/main.roc" }
 
 import pf.Dns
 import pf.Framing
@@ -65,7 +65,6 @@ connect_when_ready! = |address| {
 			}
 		}
 	}
-	Err(TcpErr(TimedOut))
 }
 
 resolves_services! = || {
@@ -105,7 +104,6 @@ udp_echo! = || {
 			}
 		}
 	}
-	Ok({})
 }
 
 line_server! = || {
@@ -126,7 +124,6 @@ wait_for_line! = |reader, wanted| {
 			return Ok($reader)
 		}
 	}
-	Ok($reader)
 }
 
 chat! = || {

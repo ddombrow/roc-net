@@ -125,8 +125,8 @@ Protobuf := [].{
 				Varint(n) => {
 					$out = List.append($out, n)
 				}
-				Bytes(packed) => {
-					$out = List.concat($out, unpack_varints(packed)?)
+				Bytes(run) => {
+					$out = List.concat($out, unpack_varints(run)?)
 				}
 				_ => return Err(WrongType)
 			}
@@ -144,8 +144,8 @@ Protobuf := [].{
 				Fixed64(n) => {
 					$out = List.append($out, n)
 				}
-				Bytes(packed) => {
-					$out = List.concat($out, unpack_fixed(packed, 8)?)
+				Bytes(run) => {
+					$out = List.concat($out, unpack_fixed(run, 8)?)
 				}
 				_ => return Err(WrongType)
 			}
@@ -163,8 +163,8 @@ Protobuf := [].{
 				Fixed32(n) => {
 					$out = List.append($out, n)
 				}
-				Bytes(packed) => {
-					$out = List.concat($out, List.map(unpack_fixed(packed, 4)?, |n| n.to_u32_wrap()))
+				Bytes(run) => {
+					$out = List.concat($out, List.map(unpack_fixed(run, 4)?, |n| n.to_u32_wrap()))
 				}
 				_ => return Err(WrongType)
 			}
@@ -364,7 +364,6 @@ Protobuf := [].{
 			}
 			$scale = $scale.times_wrap(128)
 		}
-		crash "unreachable: the loop only exits by returning"
 	}
 
 	zigzag : I64 -> U64

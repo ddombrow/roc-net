@@ -225,7 +225,7 @@ pub extern "C" fn roc_stdout_line(message: RocStr) -> HostStdoutLineResult {
 }
 
 #[no_mangle]
-pub extern "C" fn roc_alloc(length: usize, alignment: usize) -> *mut c_void {
+pub extern "C" fn roc_alloc(length: usize, alignment: usize) -> std::ptr::NonNull<c_void> {
     alloc::alloc(roc_host_ptr(), length, alignment)
 }
 
@@ -249,7 +249,7 @@ pub extern "C" fn roc_realloc(
     ptr: *mut c_void,
     new_length: usize,
     alignment: usize,
-) -> *mut c_void {
+) -> std::ptr::NonNull<c_void> {
     alloc::realloc(roc_host_ptr(), ptr, new_length, alignment)
 }
 

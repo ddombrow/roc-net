@@ -1,4 +1,4 @@
-app [main!] { roc: "nightly-2026-09-29-7f11a82", pf: platform "../../platform/main.roc" }
+app [main!] { roc: "0.1.0-RC2", pf: platform "../../platform/main.roc" }
 
 import pf.Channel
 import pf.Noise
@@ -21,7 +21,7 @@ main! = |args| {
 }
 
 idle! = |kind| {
-	waiters = 2
+	waiters = 2.U64
 	(keep_tx, keep) = Channel.new!(1)?
 	if kind == Noise {
 		listener = Tcp.listen!("127.0.0.1:0")?

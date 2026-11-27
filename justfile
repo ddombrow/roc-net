@@ -6,16 +6,15 @@ set positional-arguments
 # Use the project-local compiler installed by `just setup`.
 export PATH := justfile_directory() / ".tools" + ":" + env("PATH")
 
-# The Roc nightly pinned in the platform header.
-nightly := `sed -n 's/.*roc: "\(nightly-[^"]*\)".*/\1/p' platform/main.roc`
-nightly_suffix := trim_start_match(nightly, "nightly-")
-glue := ".tools/roc_nightly-source-" + nightly_suffix + "/src/glue/src/RustGlue.roc"
+# The Roc compiler pinned in the platform header (a release or a nightly).
+roc_pin := `sed -n 's/.*roc: "\([^"]*\)".*/\1/p' platform/main.roc | head -1`
+glue := ".tools/" + `scripts/install_roc.sh --print-dirs | cut -d' ' -f2` + "/src/glue/src/RustGlue.roc"
 bin_dir := "target/examples"
 
 default:
     @just --list
 
-# Download the pinned Roc nightly (and its source, for glue) into .tools/
+# Download the pinned Roc compiler (and its source, for glue) into .tools/
 setup:
     scripts/install_roc.sh --with-source
 
@@ -118,15 +117,15 @@ release version: test-bundle
     bundle=$(ls ./*.tar.zst)
     file=$(basename "$bundle")
     url="https://gitlab.com/api/v4/projects/$project/packages/generic/roc-net/$version/$file"
-    nightly=$(sed -n 's/.*roc: "\(nightly-[^"]*\)".*/\1/p' platform/main.roc)
-    echo "Release v$version: $file ($(du -h "$bundle" | cut -f1)), built for Roc $nightly"
+    roc_pin={{roc_pin}}
+    echo "Release v$version: $file ($(du -h "$bundle" | cut -f1)), built for Roc $roc_pin"
     read -r -p "Upload it and create the release? [y/N] " answer
     [ "$answer" = y ] || exit 1
     glab api --method PUT "projects/$project/packages/generic/roc-net/$version/$file" --input "$bundle" > /dev/null
     # The platform URL must serve exactly the bundle, since Roc checks its hash.
     curl -fsSL "$url" | cmp -s - "$bundle" || { echo "Downloading $url didn't return the bundle." >&2; exit 1; }
     printf '%s\n\n## Using it\n\n```roc\napp [main!] { roc: "%s", pf: platform "%s" }\n```\n' \
-        "$notes" "$nightly" "$url" > target/release-notes.md
+        "$notes" "$roc_pin" "$url" > target/release-notes.md
     glab release create "v$version" --ref "$(git rev-parse HEAD)" --name "roc-net $version" \
         --notes-file target/release-notes.md \
         --assets-links "[{\"name\": \"$file\", \"url\": \"$url\", \"link_type\": \"package\"}]"
@@ -205,7 +204,7 @@ build-log-tests: build
     @mkdir -p {{bin_dir}}
     roc build tests/log/main.roc --output={{bin_dir}}/log
 compose := "docker compose -f tests/e2e/compose.yaml"
-roc_linux := ".tools/linux-arm64/roc_nightly-linux_arm64-" + nightly_suffix + "/roc"
+roc_linux := ".tools/linux-arm64/" + `ROC_OS=linux_arm64 scripts/install_roc.sh --print-dirs | cut -d' ' -f1` + "/roc"
 
 # Build the test programs for Linux into target/linux/<target>: arm64musl, x64musl (static), arm64glibc, x64glibc
 build-linux target="arm64musl":
@@ -218,9 +217,7 @@ build-linux target="arm64musl":
         # Rocky 8 container, against Rocky 8's glibc (2.28).
         [ -f platform/targets/{{target}}/libc.so.6 ] || scripts/fetch_glibc_inputs.sh {{target}}
         if [ ! -x "{{roc_linux}}" ]; then
-            mkdir -p .tools/linux-arm64
-            curl -fsSL --proto =https "https://github.com/roc-lang/nightlies/releases/download/{{nightly}}/roc_nightly-linux_arm64-{{nightly_suffix}}.tar.gz" \
-                | tar xz -C .tools/linux-arm64
+            ROC_OS=linux_arm64 ROC_DEST=.tools/linux-arm64 scripts/install_roc.sh
         fi
         ./build.sh --target {{target}}
         docker run --rm --platform linux/arm64 -v "$PWD:/work" -w /work rockylinux/rockylinux:8-minimal sh -euc '

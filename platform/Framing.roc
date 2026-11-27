@@ -45,8 +45,8 @@ Framing := [].{
 		## `TooLong` if the line (counting a `\r` before the `\n`) is longer
 		## than the reader's maximum length, and
 		## `BadUtf8` if the line isn't valid UTF-8.
-		read_line! = |reader| {
-			(bytes, next) = reader.read_until!(10)?
+		read_line! = |source| {
+			(bytes, next) = source.read_until!(10)?
 			without_cr =
 				match List.last(bytes) {
 					Ok(13) => List.drop_last(bytes, 1)
@@ -66,7 +66,7 @@ Framing := [].{
 			started = Time.now!()
 			# Take the reader apart so the buffer has only one owner, $buffered,
 			# which lets each read add to it in place.
-			{ stream, buffered, max_len, message_timeout_ns } = r
+			{ stream, buffered, max_len: limit, message_timeout_ns } = r
 			var $buffered = buffered
 			var $searched = 0
 			while True {
@@ -75,17 +75,17 @@ Framing := [].{
 						end = $searched + offset
 						# Check the record found, not just what was buffered
 						# before it: one read can bring a whole oversized record.
-						if end > max_len {
+						if end > limit {
 							return Err(TooLong)
 						}
 						record = List.take_first($buffered, end)
 						rest = List.drop_first($buffered, end + 1)
-						return Ok((record, Reader.({ stream, buffered: rest, max_len, message_timeout_ns })))
+						return Ok((record, Reader.({ stream, buffered: rest, max_len: limit, message_timeout_ns })))
 					}
 					Err(NotFound) => {
 						# No delimiter yet, so the record is at least this long.
-						# Exactly max_len is still fine if the delimiter is next.
-						if List.len($buffered) > max_len {
+						# Exactly the maximum is still fine if the delimiter is next.
+						if List.len($buffered) > limit {
 							return Err(TooLong)
 						}
 						$searched = List.len($buffered)
@@ -95,7 +95,7 @@ Framing := [].{
 								Ok(grown) => grown
 								Err(err) =>
 									return if before == 0 and timed_out(err) {
-										Err(Idle(Reader.({ stream, buffered: [], max_len, message_timeout_ns })))
+										Err(Idle(Reader.({ stream, buffered: [], max_len: limit, message_timeout_ns })))
 									} else {
 										Err(err)
 									}
@@ -109,7 +109,6 @@ Framing := [].{
 					}
 				}
 			}
-			Err(EndOfStream)
 		}
 
 		## Read one message of a framing of your own, with `parse`: a pure
@@ -143,21 +142,21 @@ Framing := [].{
 		## `MessageTimedOut`, `Idle`).
 		read_parsed! = |Reader.(r), parse| {
 			started = Time.now!()
-			{ stream, buffered, max_len, message_timeout_ns } = r
+			{ stream, buffered, max_len: limit, message_timeout_ns } = r
 			var $buffered = buffered
 			while True {
 				match parse($buffered) {
 					Parsed(value, used) => {
 						# The message found, not just what was buffered before it:
 						# one read can bring a whole oversized message.
-						if used > max_len {
+						if used > limit {
 							return Err(TooLong)
 						}
-						return Ok((value, Reader.({ stream, buffered: List.drop_first($buffered, used), max_len, message_timeout_ns })))
+						return Ok((value, Reader.({ stream, buffered: List.drop_first($buffered, used), max_len: limit, message_timeout_ns })))
 					}
 					Malformed(err) => return Err(Malformed(err))
 					NeedMore => {
-						if List.len($buffered) > max_len {
+						if List.len($buffered) > limit {
 							return Err(TooLong)
 						}
 						before = List.len($buffered)
@@ -166,7 +165,7 @@ Framing := [].{
 								Ok(grown) => grown
 								Err(err) =>
 									return if before == 0 and timed_out(err) {
-										Err(Idle(Reader.({ stream, buffered: [], max_len, message_timeout_ns })))
+										Err(Idle(Reader.({ stream, buffered: [], max_len: limit, message_timeout_ns })))
 									} else {
 										Err(err)
 									}
@@ -180,7 +179,6 @@ Framing := [].{
 					}
 				}
 			}
-			Err(EndOfStream)
 		}
 
 		## Read exactly `count` bytes, or fail with `UnexpectedEof` (or
@@ -197,10 +195,10 @@ Framing := [].{
 		## Read everything until the stream ends, including anything already
 		## buffered. Fails with `TooLong` past the reader's maximum length.
 		read_to_end! = |Reader.(r)| {
-			{ stream, buffered, max_len, message_timeout_ns } = r
+			{ stream, buffered, max_len: limit, message_timeout_ns } = r
 			var $bytes = buffered
 			while True {
-				if List.len($bytes) > max_len {
+				if List.len($bytes) > limit {
 					return Err(TooLong)
 				}
 				before = List.len($bytes)
@@ -209,7 +207,7 @@ Framing := [].{
 					break
 				}
 			}
-			Ok(($bytes, Reader.({ stream, buffered: [], max_len, message_timeout_ns })))
+			Ok(($bytes, Reader.({ stream, buffered: [], max_len: limit, message_timeout_ns })))
 		}
 
 		## Read one frame written by `write_frame!`: a 4-byte big-endian length,
@@ -221,14 +219,14 @@ Framing := [].{
 			# fewer than 4 bytes can read small frames.
 			# Header and payload are one message, on one clock.
 			started = Time.now!()
-			max_len = r.max_len
+			limit = r.max_len
 			(header, after_header) = take_exactly!(r, 4, started, True)?
 			(len, _) =
 				match Bytes.take_u32_be(header) {
 					Ok(decoded) => decoded
 					Err(TooShort) => return Err(UnexpectedEof)
 				}
-			if len.to_u64() > max_len {
+			if len.to_u64() > limit {
 				return Err(TooLong)
 			}
 			# Mid-frame now: a timeout here isn't idle, even with nothing
@@ -242,34 +240,34 @@ Framing := [].{
 		## normal finish, not an error. If the stream goes idle (see the
 		## module docs), this ends with `Err(Idle(reader))`; call
 		## `reader.each_line!(handle!)` to carry on.
-		each_line! = |reader, handle!| each!(reader, |r| r.read_line!(), handle!)
+		each_line! = |source, handle!| each!(source, |r| r.read_line!(), handle!)
 
 		## Call `handle!` with each frame (see `read_frame!`) until the stream
 		## ends or `handle!` returns `Ok(Stop)`.
-		each_frame! = |reader, handle!| each!(reader, |r| r.read_frame!(), handle!)
+		each_frame! = |source, handle!| each!(source, |r| r.read_frame!(), handle!)
 
 		## Like `each_line!`, but with state carried from one line to the next:
 		## `step!` gets the state so far and a line, and returns
 		## `Continue(new_state)` or `Stop(new_state)`. Returns the final state.
-		fold_lines! = |reader, state, step!| fold!(reader, state, |r| r.read_line!(), step!)
+		fold_lines! = |source, state, step!| fold!(source, state, |r| r.read_line!(), step!)
 
 		## Like `each_frame!`, but with state carried from one frame to the
 		## next; see `fold_lines!`.
-		fold_frames! = |reader, state, step!| fold!(reader, state, |r| r.read_frame!(), step!)
+		fold_frames! = |source, state, step!| fold!(source, state, |r| r.read_frame!(), step!)
 
 		## For `Select.on_line`: `read_line!`, if a line is available now or
 		## starts arriving, else `NotReady` (consuming nothing). A line that's
 		## arriving in pieces is read to its end, waiting under the reader's
 		## message timeout.
-		try_read_line! = |reader| try_read_with!(reader, |buffered| List.contains(buffered, 10), |r| r.read_line!())
+		try_read_line! = |source| try_read_with!(source, |buffered| List.contains(buffered, 10), |r| r.read_line!())
 
 		## For `Select.on_frame`: `read_frame!`, like `try_read_line!`.
-		try_read_frame! = |reader| try_read_with!(reader, frame_complete, |r| r.read_frame!())
+		try_read_frame! = |source| try_read_with!(source, frame_complete, |r| r.read_frame!())
 
 		## For `Select.on_parsed`: `read_parsed!`, like `try_read_line!`.
-		try_read_parsed! = |reader, parse|
+		try_read_parsed! = |source, parse|
 			try_read_with!(
-				reader,
+				source,
 				|buffered|
 					match parse(buffered) {
 						NeedMore => False
@@ -351,7 +349,7 @@ Framing := [].{
 			ns =
 				match timeout {
 					NoTimeout => 0
-					Millis(ms) => if ms == 0 1 else ms.times_saturated(1000000)
+					Millis(ms) => if ms == 0 1 else U64.times_saturated(ms, 1000000)
 				}
 			Reader.({ ..r, message_timeout_ns: ns })
 		}

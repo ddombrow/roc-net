@@ -61,7 +61,7 @@ class RuntimeTests(unittest.TestCase):
         self.assertFalse((self.root / 'platform').exists())
 
     def test_missing_target_fails(self):
-        del self.contents['targets/arm64musl/crt1.o']
+        del self.contents['targets/arm64musl/rcrt1.o']
         self.write_archive()
         with self.assertRaises(ValueError):
             runtime.inspect(self.archive)

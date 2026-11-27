@@ -96,7 +96,6 @@ fake_server! = || {
 			stream = listener.accept!()?
 			_ = Task.spawn!(|| serve!(stream, store_tx, store_rx))
 		}
-		Ok({})
 	})?
 	Ok(address)
 }
@@ -131,7 +130,6 @@ serve! = |stream, store_tx, store_rx| {
 			_ => {}
 		}
 	}
-	Ok({})
 }
 
 answer = |args, store|

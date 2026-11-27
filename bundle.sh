@@ -6,7 +6,7 @@ cd "$root_dir/platform"
 
 # Refuse partial bundles; build.sh supplies verified linker-input release contents.
 for target in x64musl arm64musl; do
-    for file in crt1.o libc.a libunwind.a libzigc.a libcompiler_rt.a libhost.a; do
+    for file in rcrt1.o libc.a libunwind.a libzigc.a libcompiler_rt.a libhost.a; do
         test -f "targets/$target/$file" || { echo "Missing targets/$target/$file; run ./build.sh --all" >&2; exit 1; }
     done
 done
