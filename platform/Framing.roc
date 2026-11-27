@@ -16,7 +16,7 @@ import Time
 ## ```
 ##
 ## For the common case of handling every message until the peer hangs up,
-## `each_line!` and `each_frame!` run that loop for you.
+## `reader.lines()` and `reader.frames()` give them to a `for!` loop.
 ##
 ## If the stream's read timeout expires between messages (before any of the
 ## next one has arrived), reads fail with `Idle(reader)`, handing back the
@@ -235,38 +235,37 @@ Framing := [].{
 			Ok((payload, Reader.(rest)))
 		}
 
-		## Call `handle!` with each line until the stream ends or `handle!`
-		## returns `Ok(Stop)`. A stream that ends cleanly between lines is a
-		## normal finish, not an error. If the stream goes idle (see the
-		## module docs), this ends with `Err(Idle(reader))`; call
-		## `reader.each_line!(handle!)` to carry on.
+		## Every line until the stream ends, as a `Stream` for a `for!` loop.
+		## Each item is what `read_line!` gives: `Ok(line)`, or the error that
+		## ends the stream. A stream that ends cleanly between lines just ends
+		## the loop. Use `break` to stop early, and ordinary `var`s to keep
+		## count or carry state from one line to the next:
 		##
 		## ```roc
-		## Framing.reader(stream).each_line!(|line| {
+		## var $count = 0.U64
+		## for! next in Framing.reader(stream).lines() {
+		## 	line = next?
+		## 	if line == "QUIT" {
+		## 		break
+		## 	}
 		## 	stream.write_str!("you said: ${line}\n")?
-		## 	Ok(Continue)
-		## })
+		## 	$count = $count + 1
+		## }
 		## ```
-		each_line! = |source, handle!| each!(source, |r| r.read_line!(), handle!)
-
-		## Call `handle!` with each frame (see `read_frame!`) until the stream
-		## ends or `handle!` returns `Ok(Stop)`.
-		each_frame! = |source, handle!| each!(source, |r| r.read_frame!(), handle!)
-
-		## Like `each_line!`, but with state carried from one line to the next:
-		## `step!` gets the state so far and a line, and returns
-		## `Continue(new_state)` or `Stop(new_state)`. Returns the final state.
-		## A handler can't update variables outside itself, so this is how it
-		## keeps count, tracks a session, or collects results:
 		##
-		## ```roc
-		## count = Framing.reader(stream).fold_lines!(0.U64, |n, _line| Ok(Continue(n + 1)))?
-		## ```
-		fold_lines! = |source, state, step!| fold!(source, state, |r| r.read_line!(), step!)
+		## If the stream goes idle (see the module docs), the item is
+		## `Err(Idle(reader))` and the loop carries on reading if it isn't left:
+		## so `next?` stops there, while a loop that matches `Err(Idle(_))` can
+		## ping the peer and keep going.
+		##
+		## The stream reads with this reader, and the reader it ends with is
+		## lost; to switch framing partway through (lines, then frames), use
+		## `read_line!` and the other reads instead.
+		lines = |source| messages(source, |r| r.read_line!())
 
-		## Like `each_frame!`, but with state carried from one frame to the
-		## next; see `fold_lines!`.
-		fold_frames! = |source, state, step!| fold!(source, state, |r| r.read_frame!(), step!)
+		## Every frame (see `read_frame!`) until the stream ends, as a `Stream`;
+		## see `lines`.
+		frames = |source| messages(source, |r| r.read_frame!())
 
 		## For `Select.on_line`: `read_line!`, if a line is available now or
 		## starts arriving, else `NotReady` (consuming nothing). A line that's
@@ -371,41 +370,21 @@ Framing := [].{
 		max_len = |Reader.(r)| r.max_len
 	}
 
-	## Read messages with `read!` and pass each to `handle!`, until the stream
-	## ends or `handle!` says `Stop`.
-	each! = |start, read!, handle!|
-		fold!(start, {}, read!, |{}, message|
-			match handle!(message) {
-				Ok(Continue) => Ok(Continue({}))
-				Ok(Stop) => Ok(Stop({}))
-				Err(err) => Err(err)
+	## The messages `read!` gives from `start`, as a `Stream` of their
+	## results: a clean end of stream ends it, `Idle` is an item that it reads
+	## on past, and any other error is its last item.
+	messages = |start, read!|
+		Stream.custom(Reading(start), Err(Unknown), |state|
+			match state {
+				Reading(current) =>
+					match read!(current) {
+						Ok((message, rest)) => Ok((Ok(message), Reading(rest)))
+						Err(EndOfStream) => Err(NoMore)
+						Err(Idle(same)) => Ok((Err(Idle(same)), Reading(same)))
+						Err(err) => Ok((Err(err), Failed))
+					}
+				Failed => Err(NoMore)
 			})
-
-	## Read messages with `read!` and fold them into `state` with `step!`,
-	## passing the updated reader along, until the stream ends or `step!` says
-	## `Stop`. A stream that ends cleanly between messages is a normal finish.
-	fold! = |start, state, read!, step!| {
-		var $reader = start
-		var $state = state
-		while True {
-			(message, $reader) =
-				match read!($reader) {
-					Ok(read) => read
-					Err(EndOfStream) => break
-					Err(err) => return Err(err)
-				}
-			match step!($state, message)? {
-				Continue(next) => {
-					$state = next
-				}
-				Stop(next) => {
-					$state = next
-					break
-				}
-			}
-		}
-		Ok($state)
-	}
 
 	## Take exactly `count` bytes from a reader's buffer and stream, adding to
 	## the buffer in place as data arrives, without the length limit: `read_exactly!` applies that first, and `read_frame!`

@@ -49,9 +49,11 @@ main! = |_args| {
 		check!("framing: line of exactly the limit is accepted, however it arrives", framing_limit_boundary!),
 		check!("framing: read_exactly! past the limit is rejected", framing_limit_exactly!),
 		check!("framing: frames with a limit under the header size", framing_limit_small_frames!),
-		check!("framing: each_line! stops on Stop", framing_each_line!),
-		check!("framing: fold_lines! carries state", framing_fold_lines!),
-		check!("framing: each_frame! until end of stream", framing_each_frame!),
+		check!("framing: for! over lines(), stopped with break", framing_lines_loop!),
+		check!("framing: lines() with a var keeping count", framing_lines_count!),
+		check!("framing: lines() gives Idle between lines and reads on", framing_lines_idle!),
+		check!("framing: an error is the last item of lines()", framing_lines_error_ends!),
+		check!("framing: frames() until end of stream", framing_frames_loop!),
 		check!("bytes: known encodings", bytes_encodings!),
 		check!("bytes: round trips and TooShort", bytes_round_trips!),
 		check!("time: sleep and elapsed", time_sleep!),
@@ -576,46 +578,108 @@ framing_truncated! = || {
 }
 
 # The server echoes lines wrapped in <> until a line says "stop".
-framing_each_line! = || {
+framing_lines_loop! = || {
 	(listener, address) = listen_anywhere!()?
-	serve_once!(listener, |stream|
-		Framing.reader(stream).each_line!(|line|
+	serve_once!(listener, |stream| {
+		for! next in Framing.reader(stream).lines() {
+			line = next?
 			if line == "stop" {
-				Ok(Stop)
-			} else {
-				stream.write_str!("<${line}>").map_ok(|_| Continue)
-			}))?
+				break
+			}
+			stream.write_str!("<${line}>")?
+		}
+		Ok({})
+	})?
 
 	client = Tcp.connect!(address)?
 	expect_eq(exchange!(client, "a\nb\nstop\nc\n")?, "<a><b>")
 }
 
-# The server counts lines until the client stops sending, then reports.
-framing_fold_lines! = || {
+# The server counts lines in a `var` until the client stops sending.
+framing_lines_count! = || {
 	(listener, address) = listen_anywhere!()?
 	serve_once!(listener, |stream| {
-		count = Framing.reader(stream).fold_lines!(0.U64, |n, _line| Ok(Continue(n + 1)))?
-		stream.write_str!("${count.to_str()} lines")
+		var $count = 0.U64
+		for! next in Framing.reader(stream).lines() {
+			_ = next?
+			$count = $count + 1
+		}
+		stream.write_str!("${$count.to_str()} lines")
 	})?
 
 	client = Tcp.connect!(address)?
 	expect_eq(exchange!(client, "one\ntwo\nthree\n")?, "3 lines")
 }
 
-# The server echoes each frame back with its length, until the client hangs up.
-framing_each_frame! = || {
+# A read timeout between lines is an `Idle` item, and the stream reads on.
+framing_lines_idle! = || {
 	(listener, address) = listen_anywhere!()?
-	serve_once!(listener, |stream|
-		Framing.reader(stream).each_frame!(|frame|
-			Framing.write_frame!(stream, Str.to_utf8("${List.len(frame).to_str()}:${Str.from_utf8_lossy(frame)}"))
-				.map_ok(|_| Continue)))?
+	serve_once!(listener, |stream| {
+		stream.set_read_timeout!(Millis(100))?
+		var $seen = []
+		for! next in Framing.reader(stream).lines() {
+			match next {
+				Ok(line) => {
+					$seen = List.append($seen, line)
+				}
+				Err(Idle(_)) => {
+					if List.last($seen) != Ok("idle") {
+						$seen = List.append($seen, "idle")
+					}
+				}
+				Err(err) => return Err(LinesFailed(Str.inspect(err)))
+			}
+		}
+		stream.write_str!(Str.join_with($seen, ","))
+	})?
+
+	client = Tcp.connect!(address)?
+	client.write_str!("a\n")?
+	Time.sleep!(Time.millis(300))?
+	expect_eq(exchange!(client, "b\n")?, "a,idle,b")
+}
+
+# An error (here, a line over the reader's limit) is the stream's last item.
+framing_lines_error_ends! = || {
+	(listener, address) = listen_anywhere!()?
+	serve_once!(listener, |stream| {
+		var $items = []
+		for! next in Framing.reader_with_max(stream, 4).lines() {
+			item =
+				match next {
+					Ok(line) => line
+					Err(TooLong) => "TooLong"
+					Err(err) => Str.inspect(err)
+				}
+			$items = List.append($items, item)
+		}
+		stream.write_str!(Str.join_with($items, ","))
+	})?
+
+	client = Tcp.connect!(address)?
+	expect_eq(exchange!(client, "ab\ntoo long\ncd\n")?, "ab,TooLong")
+}
+
+# The server echoes each frame back with its length, until the client hangs up.
+framing_frames_loop! = || {
+	(listener, address) = listen_anywhere!()?
+	serve_once!(listener, |stream| {
+		for! next in Framing.reader(stream).frames() {
+			frame = next?
+			Framing.write_frame!(stream, Str.to_utf8("${List.len(frame).to_str()}:${Str.from_utf8_lossy(frame)}"))?
+		}
+		Ok({})
+	})?
 
 	client = Tcp.connect!(address)?
 	Framing.write_frame!(client, Str.to_utf8("ab"))?
 	Framing.write_frame!(client, Str.to_utf8("cde"))?
 	client.shutdown!(Write)?
-	replies = Framing.reader(client).fold_frames!([], |so_far, frame| Ok(Continue(List.append(so_far, Str.from_utf8_lossy(frame)))))?
-	expect_eq(replies, ["2:ab", "3:cde"])
+	var $replies = []
+	for! next in Framing.reader(client).frames() {
+		$replies = List.append($replies, Str.from_utf8_lossy(next?))
+	}
+	expect_eq($replies, ["2:ab", "3:cde"])
 }
 
 bytes_encodings! = || {

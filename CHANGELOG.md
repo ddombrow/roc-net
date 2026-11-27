@@ -15,9 +15,29 @@ Breaking:
 - **`scope.spawn!` is now `scope.start!`.** Roc 0.1.0 warns when a type's
   method shares a name with an enclosing definition, so the scope's method
   can no longer also be called `spawn!` beside `Task.spawn!`.
-- **`Framing.each_line!`, `each_frame!`, `fold_lines!` and `fold_frames!`
-  (the stream shortcuts) are gone**, for the same reason: call the reader's
-  methods, `Framing.reader(stream).each_line!(handle!)`.
+- **`each_line!`, `each_frame!`, `fold_lines!` and `fold_frames!` are
+  replaced by `reader.lines()` and `reader.frames()`**, which give the
+  messages as a builtin `Stream` for a `for!` loop. `break` replaces
+  returning `Ok(Stop)`, and a `var` replaces the fold's state, since a loop
+  body (unlike a callback) can update one:
+
+  ```roc
+  # before
+  count = Framing.fold_lines!(stream, 0, |n, _line| Ok(Continue(n + 1)))?
+  # after
+  var $count = 0
+  for! next in Framing.reader(stream).lines() {
+  	_ = next?
+  	$count = $count + 1
+  }
+  ```
+
+  Each item is `Ok(message)` or the error that ends the stream (a clean end
+  just ends the loop). An idle timeout is an `Err(Idle(reader))` item that
+  the stream reads on past, so `next?` stops there as `each_line!` did, and
+  a loop that matches it can ping the peer and keep going. The
+  `Framing.each_line!` (and other) shortcuts taking a stream are gone too:
+  write `Framing.reader(stream).lines()`.
 - Linux musl builds link as static PIE, which Roc 0.1.0 always does: the
   platform ships musl's `rcrt1.o` instead of `crt1.o`, from the template's
   new linker-input release.

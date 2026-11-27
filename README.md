@@ -182,9 +182,9 @@ Full reference: run `just docs` and open `target/docs/index.html`. In brief:
     parser never takes part of a packet for the whole
   - Errors are `UdpErr(IOErr)`.
 - `Framing`: split a stream into messages
-  - `Framing.reader(stream)`, then `each_line!`, `each_frame!`: handle every
-    line or length-prefixed frame until the peer hangs up; `fold_lines!`,
-    `fold_frames!` also carry state from one message to the next
+  - `for! next in Framing.reader(stream).lines()` (or `.frames()`): every
+    line or length-prefixed frame until the peer hangs up, as a builtin
+    `Stream`; `break` stops early, and a `var` carries state between messages
   - Each line, record, or frame must arrive within 60 seconds
     (`reader.with_message_timeout(...)`), which stops a peer trickling bytes
   - A read timeout between messages fails with `Idle(reader)`, handing the

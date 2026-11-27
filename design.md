@@ -489,10 +489,13 @@ linker inputs don't cover it.
 5. **Framing + Bytes (done).** Pure Roc, in the platform. A `Framing.Reader`
    wraps any stream and is passed along by value: each read returns the
    result and the updated reader, `(line, $reader) = $reader.read_line!()?`,
-   which costs no more lines than a mutable reader would. `each_line!` /
-   `each_frame!` run the usual loop and treat a clean end of stream as
-   success; `fold_lines!` / `fold_frames!` carry state between messages,
-   since a closure can't reassign a `var` outside it. Readers have a length
+   which costs no more lines than a mutable reader would. `reader.lines()` /
+   `reader.frames()` give the messages as a builtin `Stream` (`Stream.custom`
+   over the reader) for a `for!` loop: a clean end of stream ends it, an
+   idle timeout is an `Err(Idle(reader))` item it reads on past, and any
+   other error is its last item. (Before Roc 0.1.0 they were callbacks,
+   `each_line!` and `fold_lines!`, with the fold carrying state because a
+   closure can't reassign a `var` outside it; a `for!` body can.) Readers have a length
    limit (1 MiB by default), applied to the record itself however the bytes
    arrive (a red-team review found an oversized record arriving in one read
    slipped past it, and one of exactly the limit was rejected if its

@@ -31,12 +31,18 @@ main! = |args| {
 	}
 }
 
-serve! = |stream|
-	Framing.reader(stream).each_line!(|line|
-		match respond(line) {
-			Reply(text) => stream.write_str!("${text}\n").map_ok(|_| Continue)
-			Hangup(text) => stream.write_str!("${text}\n").map_ok(|_| Stop)
-		})
+serve! = |stream| {
+	for! next in Framing.reader(stream).lines() {
+		match respond(next?) {
+			Reply(text) => stream.write_str!("${text}\n")?
+			Hangup(text) => {
+				stream.write_str!("${text}\n")?
+				break
+			}
+		}
+	}
+	Ok({})
+}
 
 respond : Str -> [Reply(Str), Hangup(Str)]
 respond = |line|
