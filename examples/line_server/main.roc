@@ -32,7 +32,7 @@ main! = |args| {
 }
 
 serve! = |stream|
-	Framing.each_line!(stream, |line|
+	Framing.reader(stream).each_line!(|line|
 		match respond(line) {
 			Reply(text) => stream.write_str!("${text}\n").map_ok(|_| Continue)
 			Hangup(text) => stream.write_str!("${text}\n").map_ok(|_| Stop)

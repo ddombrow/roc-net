@@ -12,6 +12,12 @@ Built for Roc `0.1.0-RC2` (0.7.0 was built for
 
 Breaking:
 
+- **`scope.spawn!` is now `scope.start!`.** Roc 0.1.0 warns when a type's
+  method shares a name with an enclosing definition, so the scope's method
+  can no longer also be called `spawn!` beside `Task.spawn!`.
+- **`Framing.each_line!`, `each_frame!`, `fold_lines!` and `fold_frames!`
+  (the stream shortcuts) are gone**, for the same reason: call the reader's
+  methods, `Framing.reader(stream).each_line!(handle!)`.
 - Linux musl builds link as static PIE, which Roc 0.1.0 always does: the
   platform ships musl's `rcrt1.o` instead of `crt1.o`, from the template's
   new linker-input release.
@@ -20,6 +26,10 @@ Changed:
 
 - `IOErr` opts into `==` and hashing (`is_eq : _`, `to_hash : _`): Roc 0.1.0
   no longer gives nominal types equality automatically.
+- `Tcp.Stream`, `Tls.Stream`, `Unix.Stream` and `Noise.Stream` keep their
+  names, though they shadow Roc 0.1.0's builtin `Stream` type: programs built
+  on the platform report 4 such warnings from `platform/`. `scripts/bin/roc`
+  (which `just` and CI use) lets warnings from `platform/` alone pass.
 
 ## 0.7.0
 

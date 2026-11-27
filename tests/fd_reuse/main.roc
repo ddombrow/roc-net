@@ -43,7 +43,7 @@ main! = |args| {
 			var $i = 0
 			while $i < 64 {
 				$i = $i + 1
-				handle = scope.spawn!(|| client!(address, started, until))?
+				handle = scope.start!(|| client!(address, started, until))?
 				$handles = List.append($handles, handle)
 			}
 			var $all = []

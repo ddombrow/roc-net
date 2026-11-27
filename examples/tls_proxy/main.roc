@@ -51,7 +51,7 @@ main! = |args| {
 	Task.scope!(|scope| {
 		var $first = Select.new({})
 		for listener in listeners {
-			task = scope.spawn!(|| serve!(listener, routes, default_backend))?
+			task = scope.start!(|| serve!(listener, routes, default_backend))?
 			$first = $first.on_join(task, |result| result)
 		}
 		match $first.wait!()? {

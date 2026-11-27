@@ -29,7 +29,7 @@ main! = |args| {
 	Task.scope!(|scope| {
 		var $attempts = []
 		for address in addresses {
-			attempt = scope.spawn!(|| {
+			attempt = scope.start!(|| {
 				result = Tcp.connect!(address)
 				answers.send!((address, result))
 			})?

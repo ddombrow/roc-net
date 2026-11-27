@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# `roc`, except that warnings reported only in platform/ don't fail the run.
+#
+# Roc exits with status 2 when it reports warnings and no errors. The
+# platform's `Tcp.Stream`, `Tls.Stream`, `Unix.Stream` and `Noise.Stream`
+# shadow Roc 0.1.0's builtin `Stream` type: a warning every program built on
+# the platform reports, kept because renaming them would break every app.
+# This turns that status into 0 when every warning is in a platform/ file, so
+# a warning in an app, test or package still fails `just` and CI.
+#
+# The justfile and CI put this directory first on PATH; it runs the next `roc`.
+set -uo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+real=""
+IFS=: read -ra dirs <<< "$PATH"
+for dir in "${dirs[@]}"; do
+    if [ "$(cd "$dir" 2>/dev/null && pwd)" != "$here" ] && [ -x "$dir/roc" ]; then
+        real="$dir/roc"
+        break
+    fi
+done
+[ -n "$real" ] || { echo "scripts/bin/roc: no roc found on PATH" >&2; exit 127; }
+
+log=$(mktemp)
+trap 'rm -f "$log"' EXIT
+# Diagnostics go to stderr: pass it through, keeping a copy to read the
+# warning headers (`── ● <title> ─── <file>:<line>:<col>`). stdout and stdin
+# are left alone, so `roc app.roc` programs run as usual.
+"$real" "$@" 2> >(tee "$log" >&2)
+status=$?
+wait # for tee to finish writing $log
+if [ "$status" = 2 ] && ! grep -q '^── ✗' "$log" \
+    && ! grep '^── ●' "$log" | grep -vqE '[ ─]platform/[^ ]+:[0-9]+:[0-9]+$'; then
+    exit 0
+fi
+exit "$status"

@@ -182,9 +182,9 @@ Full reference: run `just docs` and open `target/docs/index.html`. In brief:
     parser never takes part of a packet for the whole
   - Errors are `UdpErr(IOErr)`.
 - `Framing`: split a stream into messages
-  - `each_line!`, `each_frame!`: handle every line or length-prefixed frame
-    until the peer hangs up; `fold_lines!`, `fold_frames!` also carry state
-    from one message to the next
+  - `Framing.reader(stream)`, then `each_line!`, `each_frame!`: handle every
+    line or length-prefixed frame until the peer hangs up; `fold_lines!`,
+    `fold_frames!` also carry state from one message to the next
   - Each line, record, or frame must arrive within 60 seconds
     (`reader.with_message_timeout(...)`), which stops a peer trickling bytes
   - A read timeout between messages fails with `Idle(reader)`, handing the
@@ -234,7 +234,7 @@ Full reference: run `just docs` and open `target/docs/index.html`. In brief:
   `Handle`: `join!` waits for the task's result, `cancel!` stops it.
   Cancelling is cooperative: the task's waits end with a `Cancelled` error,
   which `?` passes up, so it unwinds and its sockets close.
-  - `Task.scope!(|scope| ...)`: tasks started with `scope.spawn!` can't
+  - `Task.scope!(|scope| ...)`: tasks started with `scope.start!` can't
     outlive the scope. It waits for them when the body succeeds and cancels
     them first when it fails. A task in the scope failing doesn't stop the
     others; see `Task.scope!`'s docs for stopping them all.

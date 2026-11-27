@@ -48,8 +48,8 @@ result = handle.join!()                   # the task's own Try(ok, err)
 handle.cancel!()
 
 Task.scope!(|scope| {
-    a = scope.spawn!(|| fetch!("a"))?
-    b = scope.spawn!(|| fetch!("b"))?
+    a = scope.start!(|| fetch!("a"))?
+    b = scope.start!(|| fetch!("b"))?
     Ok((a.join!()?, b.join!()?))
 })  # when the body returns, unfinished children are cancelled and awaited
 ```
@@ -129,7 +129,7 @@ Roc (`platform/Task.roc`):
   travels back through a capacity-1 channel (`platform/Channel.roc`), so
   `join!` is a receive. Unjoined handles are fine (the task is detached,
   as today; the stderr log of a failed task stays for detached ones only).
-- `Task.scope!(body)`, `scope.spawn!`.
+- `Task.scope!(body)`, `scope.start!`.
 - Update `examples/` and docs for the new `spawn!` result (servers use
   `_ = Task.spawn!(...)` today, which still works).
 

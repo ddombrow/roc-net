@@ -579,7 +579,7 @@ framing_truncated! = || {
 framing_each_line! = || {
 	(listener, address) = listen_anywhere!()?
 	serve_once!(listener, |stream|
-		Framing.each_line!(stream, |line|
+		Framing.reader(stream).each_line!(|line|
 			if line == "stop" {
 				Ok(Stop)
 			} else {
@@ -594,7 +594,7 @@ framing_each_line! = || {
 framing_fold_lines! = || {
 	(listener, address) = listen_anywhere!()?
 	serve_once!(listener, |stream| {
-		count = Framing.fold_lines!(stream, 0.U64, |n, _line| Ok(Continue(n + 1)))?
+		count = Framing.reader(stream).fold_lines!(0.U64, |n, _line| Ok(Continue(n + 1)))?
 		stream.write_str!("${count.to_str()} lines")
 	})?
 
@@ -606,7 +606,7 @@ framing_fold_lines! = || {
 framing_each_frame! = || {
 	(listener, address) = listen_anywhere!()?
 	serve_once!(listener, |stream|
-		Framing.each_frame!(stream, |frame|
+		Framing.reader(stream).each_frame!(|frame|
 			Framing.write_frame!(stream, Str.to_utf8("${List.len(frame).to_str()}:${Str.from_utf8_lossy(frame)}"))
 				.map_ok(|_| Continue)))?
 
@@ -614,7 +614,7 @@ framing_each_frame! = || {
 	Framing.write_frame!(client, Str.to_utf8("ab"))?
 	Framing.write_frame!(client, Str.to_utf8("cde"))?
 	client.shutdown!(Write)?
-	replies = Framing.fold_frames!(client, [], |so_far, frame| Ok(Continue(List.append(so_far, Str.from_utf8_lossy(frame)))))?
+	replies = Framing.reader(client).fold_frames!([], |so_far, frame| Ok(Continue(List.append(so_far, Str.from_utf8_lossy(frame)))))?
 	expect_eq(replies, ["2:ab", "3:cde"])
 }
 
@@ -1733,7 +1733,7 @@ scope_waits! = || {
 	(tx, rx) = Channel.new!(10)?
 	Task.scope!(|scope| {
 		for n in U64.until(0, 3) {
-			_ = scope.spawn!(|| {
+			_ = scope.start!(|| {
 				Time.sleep!(Time.millis(30))?
 				tx.send!(n)
 			})?
@@ -1764,12 +1764,12 @@ scope_cancels_on_error! = || {
 	start = Time.now!()
 	result = Task.scope!(|scope| {
 		# Blocked reading a connection that never sends.
-		_ = scope.spawn!(|| {
+		_ = scope.start!(|| {
 			client = Tcp.connect!(address)?
 			_ = client.read!(100)?
 			Ok({})
 		})?
-		failing = scope.spawn!(|| {
+		failing = scope.start!(|| {
 			Time.sleep!(Time.millis(20))?
 			fail_unless_empty("nope")
 		})?
@@ -1782,14 +1782,14 @@ scope_cancels_on_error! = || {
 
 scope_nested! = || {
 	total = Task.scope!(|outer| {
-		a = outer.spawn!(|| {
+		a = outer.start!(|| {
 			Task.scope!(|inner| {
-				x = inner.spawn!(|| Ok(1.U64))?
-				y = inner.spawn!(|| Ok(2.U64))?
+				x = inner.start!(|| Ok(1.U64))?
+				y = inner.start!(|| Ok(2.U64))?
 				Ok(x.join!()? + y.join!()?)
 			})
 		})?
-		b = outer.spawn!(|| Ok(10.U64))?
+		b = outer.start!(|| Ok(10.U64))?
 		Ok(a.join!()? + b.join!()?)
 	})?
 	expect_eq(total, 13)
@@ -2206,8 +2206,8 @@ shutdown_after_peer_closed! = || {
 scope_child_fails! = || {
 	(done_tx, done) = Channel.new!(1)?
 	result = Task.scope!(|scope| {
-		failing = scope.spawn!(|| fail_unless_empty("nope"))?
-		_ = scope.spawn!(|| {
+		failing = scope.start!(|| fail_unless_empty("nope"))?
+		_ = scope.start!(|| {
 			Time.sleep!(Time.millis(50))?
 			done_tx.send!("sibling finished")
 		})?
@@ -2222,8 +2222,8 @@ scope_child_fails! = || {
 scope_first_ends! = || {
 	start = Time.now!()
 	result = Task.scope!(|scope| {
-		slow = scope.spawn!(|| sleep_then_fail!(Time.seconds(30), "slow"))?
-		fast = scope.spawn!(|| sleep_then_fail!(Time.millis(20), "fast"))?
+		slow = scope.start!(|| sleep_then_fail!(Time.seconds(30), "slow"))?
+		fast = scope.start!(|| sleep_then_fail!(Time.millis(20), "fast"))?
 		first =
 			Select.new({})
 				.on_join(slow, |ended| ended)
@@ -3544,7 +3544,7 @@ scope_cancel_all! = || {
 	start = Time.now!()
 	(writer_ended, body) =
 		Task.scope!(|scope| {
-			writer = scope.spawn!(|| {
+			writer = scope.start!(|| {
 				_ = inbox.receive!()?
 				Ok({})
 			})?
@@ -3650,7 +3650,7 @@ file_many_tasks! = || {
 				i : U64
 				i = $i
 				$i = $i + 1
-				handle = scope.spawn!(|| {
+				handle = scope.start!(|| {
 					path = temp_path!("task-${i.to_str()}")
 					File.write_utf8!(path, "task ${i.to_str()}")?
 					text = File.read_utf8!(path)?

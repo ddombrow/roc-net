@@ -53,13 +53,13 @@ Task := [].{
 		cancel! = |Handle.(task)| Host.task_cancel!(task)
 	}
 
-	## Tasks started with a scope's `spawn!` can't outlive `scope!`.
+	## Tasks started with a scope's `start!` can't outlive `scope!`.
 	Scope :: Host.TaskGroup.{
 
 		## Like `Task.spawn!`, for a task that belongs to this scope.
-		spawn! : Scope, (() => Try(ok, [Cancelled, ..err])) => Try(Handle(ok, err), [TaskLimitReached])
-		spawn! = |Scope.(group), task!| {
-			Handle.(task) = start!(task!)?
+		start! : Scope, (() => Try(ok, [Cancelled, ..err])) => Try(Handle(ok, err), [TaskLimitReached])
+		start! = |Scope.(group), task!| {
+			Handle.(task) = launch!(task!)?
 			Host.group_add!(group, task)
 			Ok(Handle.(task))
 		}
@@ -72,7 +72,7 @@ Task := [].{
 		##
 		## ```roc
 		## Task.scope!(|scope| {
-		##     _ = scope.spawn!(|| write_loop!(stream, outbox))?
+		##     _ = scope.start!(|| write_loop!(stream, outbox))?
 		##     result = read_loop!(stream)
 		##     # Otherwise the scope would wait for the writer, which may be
 		##     # waiting for a message that never comes.
@@ -98,7 +98,7 @@ Task := [].{
 	## _ = Task.spawn!(|| handle!(stream))
 	## ```
 	spawn! : (() => Try(ok, [Cancelled, ..err])) => Try(Handle(ok, err), [TaskLimitReached])
-	spawn! = |task!| start!(task!)
+	spawn! = |task!| launch!(task!)
 
 	## Run `body!` with a scope for starting tasks, then wait for every task
 	## started in it. If `body!` returns an error, the scope's unfinished tasks
@@ -107,8 +107,8 @@ Task := [].{
 	##
 	## ```roc
 	## Task.scope!(|scope| {
-	##     a = scope.spawn!(|| fetch!("a"))?
-	##     b = scope.spawn!(|| fetch!("b"))?
+	##     a = scope.start!(|| fetch!("a"))?
+	##     b = scope.start!(|| fetch!("b"))?
 	##     Ok((a.join!()?, b.join!()?))
 	## })
 	## ```
@@ -129,8 +129,8 @@ Task := [].{
 	##
 	## ```roc
 	## Task.scope!(|scope| {
-	##     plain = scope.spawn!(|| serve!(tcp_listener))?
-	##     secure = scope.spawn!(|| serve!(tls_listener))?
+	##     plain = scope.start!(|| serve!(tcp_listener))?
+	##     secure = scope.start!(|| serve!(tls_listener))?
 	##     # Whichever ends first; returning an error cancels the other.
 	##     first =
 	##         Select.new({})
@@ -173,8 +173,8 @@ Task := [].{
 	is_cancelled! : {} => Bool
 	is_cancelled! = |{}| Host.task_is_cancelled!({})
 
-	start! : (() => Try(ok, [Cancelled, ..err])) => Try(Handle(ok, err), [TaskLimitReached])
-	start! = |task!| {
+	launch! : (() => Try(ok, [Cancelled, ..err])) => Try(Handle(ok, err), [TaskLimitReached])
+	launch! = |task!| {
 		run! = || {
 			result = task!()
 			watched = Host.task_finish!(Box.box(|| result))

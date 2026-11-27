@@ -43,7 +43,7 @@ main! = |args| {
 			while $i < 20 {
 				task = $i
 				$i = $i + 1
-				handle = scope.spawn!(|| {
+				handle = scope.start!(|| {
 					var $ports = []
 					var $j = 0
 					while $j < 5 {

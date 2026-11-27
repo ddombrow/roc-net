@@ -3,8 +3,9 @@
 # Pass recipe arguments through as "$@" so quoted arguments keep their spaces.
 set positional-arguments
 
-# Use the project-local compiler installed by `just setup`.
-export PATH := justfile_directory() / ".tools" + ":" + env("PATH")
+# Use the project-local compiler installed by `just setup`, through
+# scripts/bin/roc, which lets warnings from platform/ alone pass (see there).
+export PATH := justfile_directory() / "scripts/bin" + ":" + justfile_directory() / ".tools" + ":" + env("PATH")
 
 # The Roc compiler pinned in the platform header (a release or a nightly).
 roc_pin := `sed -n 's/.*roc: "\([^"]*\)".*/\1/p' platform/main.roc | head -1`
@@ -222,7 +223,7 @@ build-linux target="arm64musl":
         ./build.sh --target {{target}}
         docker run --rm --platform linux/arm64 -v "$PWD:/work" -w /work rockylinux/rockylinux:8-minimal sh -euc '
             for program in {{linux_programs}}; do
-                {{roc_linux}} build --target={{target}} "$program/main.roc" --output="target/linux/{{target}}/$(basename "$program")" >/dev/null
+                PATH="$(dirname {{roc_linux}}):$PATH" scripts/bin/roc build --target={{target}} "$program/main.roc" --output="target/linux/{{target}}/$(basename "$program")" >/dev/null
                 echo "built target/linux/{{target}}/$(basename "$program")"
             done' ;;
     *)
@@ -294,7 +295,7 @@ bench-linux: (build-linux "arm64musl") (build-linux "arm64glibc")
     set -euo pipefail
     roc build --target=arm64musl bench/roc-echo/main.roc --output=target/linux/arm64musl/roc-echo >/dev/null
     docker run --rm --platform linux/arm64 -v "$PWD:/work" -w /work rockylinux/rockylinux:8-minimal \
-        {{roc_linux}} build --target=arm64glibc bench/roc-echo/main.roc --output=target/linux/arm64glibc/roc-echo >/dev/null
+        env PATH="/work/$(dirname {{roc_linux}}):/usr/bin:/bin" scripts/bin/roc build --target=arm64glibc bench/roc-echo/main.roc --output=target/linux/arm64glibc/roc-echo >/dev/null
     docker run --rm --platform linux/arm64 -v "$PWD/bench:/bench" -w /bench -e CARGO_TARGET_DIR=/bench/target-linux rust:1.95-bookworm sh -c '
         rustup target add aarch64-unknown-linux-musl >/dev/null 2>&1
         cargo build -q --release --bins --target aarch64-unknown-linux-musl

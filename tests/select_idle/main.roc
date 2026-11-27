@@ -61,7 +61,7 @@ wait_on! = |waiters, select!| {
 		var $i = 0
 		while $i < waiters.to_u64() {
 			$i = $i + 1
-			_ = scope.spawn!(|| {
+			_ = scope.start!(|| {
 				got = select!()?
 				if got != Idle {
 					return Err(Unexpected("the idle stream reported data"))

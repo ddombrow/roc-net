@@ -240,6 +240,13 @@ Framing := [].{
 		## normal finish, not an error. If the stream goes idle (see the
 		## module docs), this ends with `Err(Idle(reader))`; call
 		## `reader.each_line!(handle!)` to carry on.
+		##
+		## ```roc
+		## Framing.reader(stream).each_line!(|line| {
+		## 	stream.write_str!("you said: ${line}\n")?
+		## 	Ok(Continue)
+		## })
+		## ```
 		each_line! = |source, handle!| each!(source, |r| r.read_line!(), handle!)
 
 		## Call `handle!` with each frame (see `read_frame!`) until the stream
@@ -249,6 +256,12 @@ Framing := [].{
 		## Like `each_line!`, but with state carried from one line to the next:
 		## `step!` gets the state so far and a line, and returns
 		## `Continue(new_state)` or `Stop(new_state)`. Returns the final state.
+		## A handler can't update variables outside itself, so this is how it
+		## keeps count, tracks a session, or collects results:
+		##
+		## ```roc
+		## count = Framing.reader(stream).fold_lines!(0.U64, |n, _line| Ok(Continue(n + 1)))?
+		## ```
 		fold_lines! = |source, state, step!| fold!(source, state, |r| r.read_line!(), step!)
 
 		## Like `each_frame!`, but with state carried from one frame to the
@@ -357,36 +370,6 @@ Framing := [].{
 		## The longest line, record, or frame this reader accepts.
 		max_len = |Reader.(r)| r.max_len
 	}
-
-	## Call `handle!` with each line from `stream` until the stream ends or
-	## `handle!` returns `Ok(Stop)`. A stream that ends cleanly between lines is
-	## a normal finish, not an error. Lines may be up to 1 MiB; for another
-	## limit use `reader_with_max(stream, max).each_line!(handle!)`.
-	##
-	## ```roc
-	## Framing.each_line!(stream, |line| {
-	## 	stream.write_str!("you said: ${line}\n")?
-	## 	Ok(Continue)
-	## })
-	## ```
-	each_line! = |stream, handle!| reader(stream).each_line!(handle!)
-
-	## Call `handle!` with each frame from `stream` (see `Reader.read_frame!`)
-	## until the stream ends or `handle!` returns `Ok(Stop)`.
-	each_frame! = |stream, handle!| reader(stream).each_frame!(handle!)
-
-	## Carry `state` from one line to the next, until the stream ends or
-	## `step!` returns `Ok(Stop(state))`, and return the final state. A handler
-	## can't update variables outside itself, so this is how it keeps count,
-	## tracks a session, or collects results:
-	##
-	## ```roc
-	## count = Framing.fold_lines!(stream, 0.U64, |n, _line| Ok(Continue(n + 1)))?
-	## ```
-	fold_lines! = |stream, state, step!| reader(stream).fold_lines!(state, step!)
-
-	## Like `fold_lines!`, for frames.
-	fold_frames! = |stream, state, step!| reader(stream).fold_frames!(state, step!)
 
 	## Read messages with `read!` and pass each to `handle!`, until the stream
 	## ends or `handle!` says `Stop`.

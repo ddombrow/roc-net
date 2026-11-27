@@ -31,7 +31,7 @@ main! = |args| {
 			# One task per direction, in a scope, so neither outlives the
 			# connection: if this direction fails, the other is cancelled.
 			Task.scope!(|scope| {
-				_ = scope.spawn!(|| pipe!(client, upstream))?
+				_ = scope.start!(|| pipe!(client, upstream))?
 				pipe!(upstream, client)
 			})
 		})

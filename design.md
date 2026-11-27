@@ -259,7 +259,7 @@ queued in a channel while its other receiver slept (also from the red-team
 review).
 
 **Scopes.** `Task.scope!` makes a host group of the tasks started with
-`scope.spawn!`. When the body returns, the scope waits for all of them; if
+`scope.start!`. When the body returns, the scope waits for all of them; if
 the body failed, it cancels them first. So "start workers, return" waits for
 the workers, and "return early on an error" doesn't wait out the rest. The
 plan first said to cancel on every exit; that would have made the first

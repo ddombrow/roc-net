@@ -51,7 +51,7 @@ main! = |args| {
 					.wait!()?
 			match next {
 				Accepted(Ok(stream)) => {
-					spawned = scope.spawn!(|| {
+					spawned = scope.start!(|| {
 						result = serve!(stream, stopping)
 						_ = done_tx.send!({})
 						result
