@@ -11,6 +11,11 @@
 # musl from the bundle and runs each in an Alpine container.
 set -euo pipefail
 
+# `roc build` options. Roc 0.1.0-RC2's default build (--opt=speed)
+# miscompiles some programs (tests/specialization_bug), so build with
+# --opt=size until a fixed compiler is pinned. Override with ROC_BUILD_OPT.
+ROC_BUILD_OPT=${ROC_BUILD_OPT---opt=size}
+
 bundle=${1:?Usage: ci/test_bundle.sh <bundle-file>}
 test -f "$bundle"
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -45,7 +50,7 @@ for example in net_tests tcp_echo_concurrent tcp_client; do
         "$root/examples/$example/main.roc" > "$work/$example/main.roc"
     grep -q "$url" "$work/$example/main.roc" || { echo "$example: couldn't point it at the bundle" >&2; exit 1; }
     # --no-cache: download the bundle, rather than reuse a cached copy.
-    roc build --no-cache "$work/$example/main.roc" --output="$work/$example/app" > "$work/$example/build.log" 2>&1 \
+    roc build $ROC_BUILD_OPT --no-cache "$work/$example/main.roc" --output="$work/$example/app" > "$work/$example/build.log" 2>&1 \
         || { cat "$work/$example/build.log" >&2; exit 1; }
     echo "Built $example from the bundle"
 done
@@ -67,7 +72,7 @@ if ! command -v docker > /dev/null || ! docker info > /dev/null 2>&1; then
 fi
 for target in arm64musl x64musl; do
     case $target in arm64*) platform=linux/arm64 ;; *) platform=linux/amd64 ;; esac
-    roc build --target=$target "$work/net_tests/main.roc" --output="$root/target/bundle-test-$target" > "$work/$target.log" 2>&1 \
+    roc build $ROC_BUILD_OPT --target=$target "$work/net_tests/main.roc" --output="$root/target/bundle-test-$target" > "$work/$target.log" 2>&1 \
         || { cat "$work/$target.log" >&2; exit 1; }
     echo "== $target, built from the bundle"
     docker run --rm --platform $platform -v "$root:/work" -w /work alpine:3 \

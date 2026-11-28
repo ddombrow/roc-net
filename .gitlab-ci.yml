@@ -25,14 +25,17 @@ stages: [build, link, test]
 # Variables available to every job (and to the shell as environment variables).
 variables:
   # The programs built for Linux: the test suite, the example servers the e2e
-  # checks talk to, the e2e client, the `Log` checks' program (which
-  # scripts/run_net_tests.sh runs from next to net_tests), and the compiler
-  # bug reproduction (see the specialization-bug job).
+  # checks talk to, the e2e client, and the `Log` checks' program (which
+  # scripts/run_net_tests.sh runs from next to net_tests).
   LINUX_PROGRAMS: >-
     examples/net_tests examples/tcp_echo_concurrent examples/udp_echo_server
     examples/line_server examples/chat_server tests/e2e tests/resolve_deadline
     tests/log tests/noise tests/stdin tests/select_idle tests/fd_reuse tests/signals
-    tests/specialization_bug
+  # `roc build` options for those. Roc 0.1.0-RC2's default build
+  # (--opt=speed) miscompiles some programs (tests/specialization_bug), so
+  # build with --opt=size until a fixed compiler is pinned; then set this to
+  # "". The reproduction itself is built with the defaults, separately.
+  ROC_BUILD_OPT: --opt=size
   # Keep Cargo's downloads inside the project directory so `cache` can save them.
   CARGO_HOME: $CI_PROJECT_DIR/.cargo-home
 
@@ -94,7 +97,8 @@ host:
     - ./build.sh --target ${ARCH}glibc
     # Roc links static musl programs on any Linux, so link those here too.
     - mkdir -p target/linux/${ARCH}musl
-    - for p in $LINUX_PROGRAMS; do roc build --target=${ARCH}musl "$p/main.roc" --output="target/linux/${ARCH}musl/$(basename "$p")" >/dev/null; done
+    - for p in $LINUX_PROGRAMS; do roc build $ROC_BUILD_OPT --target=${ARCH}musl "$p/main.roc" --output="target/linux/${ARCH}musl/$(basename "$p")" >/dev/null; done
+    - roc build --target=${ARCH}musl tests/specialization_bug/main.roc --output=target/linux/${ARCH}musl/specialization_bug >/dev/null
   # `artifacts` are files handed to later stages (and downloadable from the
   # job page). The glibc host library goes to glibc-link; the musl programs
   # go straight to the tests.
@@ -116,7 +120,8 @@ glibc-link:
   script:
     - scripts/fetch_glibc_inputs.sh ${ARCH}glibc
     - mkdir -p target/linux/${ARCH}glibc
-    - for p in $LINUX_PROGRAMS; do roc build --target=${ARCH}glibc "$p/main.roc" --output="target/linux/${ARCH}glibc/$(basename "$p")" >/dev/null; done
+    - for p in $LINUX_PROGRAMS; do roc build $ROC_BUILD_OPT --target=${ARCH}glibc "$p/main.roc" --output="target/linux/${ARCH}glibc/$(basename "$p")" >/dev/null; done
+    - roc build --target=${ARCH}glibc tests/specialization_bug/main.roc --output=target/linux/${ARCH}glibc/specialization_bug >/dev/null
   artifacts:
     paths: [target/linux/*glibc/]
     expire_in: 1 week
@@ -150,11 +155,11 @@ suite-glibc:
     - scripts/run_net_tests.sh target/linux/${ARCH}glibc/net_tests
 
 # The reproduction of a Roc 0.1.0-RC2 miscompile (tests/specialization_bug),
-# built like every other program (`--opt=speed`), on each CPU and C library:
+# built with the defaults (`--opt=speed`), on each CPU and C library:
 # it prints "BUG" and fails where the compiler still has the bug, and passes
 # once a fixed compiler is pinned. Allowed to fail meanwhile, so it reports
-# without adding a failure of its own: the suite jobs fail on the same bug.
-# Make it required (drop allow_failure) once it passes everywhere.
+# without failing the pipeline. Once it passes everywhere, make it required
+# (drop allow_failure) and set ROC_BUILD_OPT to "".
 specialization-bug:
   stage: test
   allow_failure: true

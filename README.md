@@ -37,6 +37,13 @@ compiler version it names. Released bundles build for macOS (arm64, x86-64) and
 static Linux (musl: arm64, x86-64; the programs run on any distribution).
 The glibc Linux targets need a build from source (see below).
 
+**Build with `roc build --opt=size` for now.** Roc 0.1.0-RC2's default
+build (`--opt=speed`) miscompiles some programs that pass values between
+tasks or through channels: a result can arrive as the wrong value, or the
+program can crash. `--opt=size` builds optimized code without the bug, and
+running a program with `roc app.roc` isn't affected. The Roc maintainers
+know about it; `tests/specialization_bug` has the details.
+
 The API is summarized under [Platform API](#platform-api); `examples/` has
 complete programs, and `just docs` builds the full reference.
 

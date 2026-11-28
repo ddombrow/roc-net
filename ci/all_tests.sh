@@ -39,6 +39,11 @@ build_platform() {
   fi
 }
 
+# `roc build` options. Roc 0.1.0-RC2's default build (--opt=speed)
+# miscompiles some programs (tests/specialization_bug), so build with
+# --opt=size until a fixed compiler is pinned. Override with ROC_BUILD_OPT.
+ROC_BUILD_OPT=${ROC_BUILD_OPT---opt=size}
+
 FAILED=0
 
 run_program() {
@@ -79,7 +84,7 @@ run_examples() {
     if [[ $check_status -ne 0 && $check_status -ne 2 ]]; then FAILED=1; fi
     # Roc uses status 2 for warnings, including released dependency pin mismatches.
     local build_status=0
-    roc build "$ROC_FILE" --output="$(dirname "$ROC_FILE")/app" || build_status=$?
+    roc build $ROC_BUILD_OPT "$ROC_FILE" --output="$(dirname "$ROC_FILE")/app" || build_status=$?
     if [[ $build_status -ne 0 && $build_status -ne 2 ]] || [ ! -f "$(dirname "$ROC_FILE")/app" ]; then
       echo "FAIL: building $BASENAME (exit code: $build_status)"
       FAILED=1

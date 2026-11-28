@@ -11,6 +11,11 @@ roc_pin := `sed -n 's/.*roc: "\([^"]*\)".*/\1/p' platform/main.roc | head -1`
 glue := ".tools/" + `scripts/install_roc.sh --print-dirs | cut -d' ' -f2` + "/src/glue/src/RustGlue.roc"
 bin_dir := "target/examples"
 
+# `roc build` options for every program built here. Roc 0.1.0-RC2's default
+# build (--opt=speed) miscompiles some programs (tests/specialization_bug), so
+# build with --opt=size until a fixed compiler is pinned; then set this to "".
+roc_build_opt := "--opt=size"
+
 default:
     @just --list
 
@@ -57,7 +62,7 @@ run example *args: build
 # Build an example to target/examples/<name>
 build-example example: build
     @mkdir -p {{bin_dir}}
-    roc build examples/{{example}}/main.roc --output={{bin_dir}}/{{example}}
+    roc build {{roc_build_opt}} examples/{{example}}/main.roc --output={{bin_dir}}/{{example}}
 
 # Build every example to target/examples/ (catches link errors that `check` can't)
 build-examples: build
@@ -67,7 +72,7 @@ build-examples: build
     status=0
     for dir in examples/*/; do
         name=$(basename "$dir")
-        out=$(roc build "$dir/main.roc" --output={{bin_dir}}/$name 2>&1)
+        out=$(roc build {{roc_build_opt}} "$dir/main.roc" --output={{bin_dir}}/$name 2>&1)
         # roc exits 2 when the build succeeded with warnings.
         case $? in
             0) echo "ok    $name" ;;
@@ -166,37 +171,37 @@ test: (build-example "net_tests") build-log-tests build-noise-tests build-stdin-
     # Packages' tests that need the platform (packages/NAME/tests/main.roc).
     for app in packages/*/tests/main.roc; do echo "== $app"; roc "$app" || exit 1; done
 
-linux_programs := "examples/net_tests examples/tcp_echo_concurrent examples/udp_echo_server examples/line_server examples/chat_server tests/e2e tests/resolve_deadline tests/log tests/noise tests/stdin tests/select_idle tests/fd_reuse tests/signals tests/specialization_bug"
+linux_programs := "examples/net_tests examples/tcp_echo_concurrent examples/udp_echo_server examples/line_server examples/chat_server tests/e2e tests/resolve_deadline tests/log tests/noise tests/stdin tests/select_idle tests/fd_reuse tests/signals"
 
 # Build the Noise test vectors' program (tests/noise) next to net_tests, where
 # scripts/run_net_tests.sh finds it
 build-noise-tests: build
     @mkdir -p {{bin_dir}}
-    roc build tests/noise/main.roc --output={{bin_dir}}/noise
+    roc build {{roc_build_opt}} tests/noise/main.roc --output={{bin_dir}}/noise
 
 # Build the stdin checks' program (tests/stdin) next to net_tests, where
 # scripts/run_net_tests.sh finds it
 build-stdin-tests: build
     @mkdir -p {{bin_dir}}
-    roc build tests/stdin/main.roc --output={{bin_dir}}/stdin
+    roc build {{roc_build_opt}} tests/stdin/main.roc --output={{bin_dir}}/stdin
 
 # Build the idle Select check's program (tests/select_idle) next to net_tests, where
 # scripts/run_net_tests.sh finds it
 build-select-idle-tests: build
     @mkdir -p {{bin_dir}}
-    roc build tests/select_idle/main.roc --output={{bin_dir}}/select_idle
+    roc build {{roc_build_opt}} tests/select_idle/main.roc --output={{bin_dir}}/select_idle
 
 # Build the descriptor reuse check's program (tests/fd_reuse) next to net_tests, where
 # scripts/run_net_tests.sh finds it
 build-fd-reuse-tests: build
     @mkdir -p {{bin_dir}}
-    roc build tests/fd_reuse/main.roc --output={{bin_dir}}/fd_reuse
+    roc build {{roc_build_opt}} tests/fd_reuse/main.roc --output={{bin_dir}}/fd_reuse
 
 # Build the signal checks' program (tests/signals) next to net_tests, where
 # scripts/run_net_tests.sh finds it
 build-signal-tests: build
     @mkdir -p {{bin_dir}}
-    roc build tests/signals/main.roc --output={{bin_dir}}/signals
+    roc build {{roc_build_opt}} tests/signals/main.roc --output={{bin_dir}}/signals
 
 # Run tests/specialization_bug in every build mode; fails while the compiler still has the bug
 specialization-bug: build
@@ -240,7 +245,7 @@ specialization-bug-standalone:
 # scripts/run_net_tests.sh finds it
 build-log-tests: build
     @mkdir -p {{bin_dir}}
-    roc build tests/log/main.roc --output={{bin_dir}}/log
+    roc build {{roc_build_opt}} tests/log/main.roc --output={{bin_dir}}/log
 compose := "docker compose -f tests/e2e/compose.yaml"
 roc_linux := ".tools/linux-arm64/" + `ROC_OS=linux_arm64 scripts/install_roc.sh --print-dirs | cut -d' ' -f1` + "/roc"
 
@@ -260,13 +265,13 @@ build-linux target="arm64musl":
         ./build.sh --target {{target}}
         docker run --rm --platform linux/arm64 -v "$PWD:/work" -w /work rockylinux/rockylinux:8-minimal sh -euc '
             for program in {{linux_programs}}; do
-                {{roc_linux}} build --target={{target}} "$program/main.roc" --output="target/linux/{{target}}/$(basename "$program")" >/dev/null
+                {{roc_linux}} build {{roc_build_opt}} --target={{target}} "$program/main.roc" --output="target/linux/{{target}}/$(basename "$program")" >/dev/null
                 echo "built target/linux/{{target}}/$(basename "$program")"
             done' ;;
     *)
         ./build.sh --target {{target}}
         for program in {{linux_programs}}; do
-            roc build --target={{target}} "$program/main.roc" --output="target/linux/{{target}}/$(basename "$program")" >/dev/null
+            roc build {{roc_build_opt}} --target={{target}} "$program/main.roc" --output="target/linux/{{target}}/$(basename "$program")" >/dev/null
             echo "built target/linux/{{target}}/$(basename "$program")"
         done ;;
     esac
@@ -330,9 +335,9 @@ bench *args:
 bench-linux: (build-linux "arm64musl") (build-linux "arm64glibc")
     #!/usr/bin/env bash
     set -euo pipefail
-    roc build --target=arm64musl bench/roc-echo/main.roc --output=target/linux/arm64musl/roc-echo >/dev/null
+    roc build {{roc_build_opt}} --target=arm64musl bench/roc-echo/main.roc --output=target/linux/arm64musl/roc-echo >/dev/null
     docker run --rm --platform linux/arm64 -v "$PWD:/work" -w /work rockylinux/rockylinux:8-minimal \
-        {{roc_linux}} build --target=arm64glibc bench/roc-echo/main.roc --output=target/linux/arm64glibc/roc-echo >/dev/null
+        {{roc_linux}} build {{roc_build_opt}} --target=arm64glibc bench/roc-echo/main.roc --output=target/linux/arm64glibc/roc-echo >/dev/null
     docker run --rm --platform linux/arm64 -v "$PWD/bench:/bench" -w /bench -e CARGO_TARGET_DIR=/bench/target-linux rust:1.95-bookworm sh -c '
         rustup target add aarch64-unknown-linux-musl >/dev/null 2>&1
         cargo build -q --release --bins --target aarch64-unknown-linux-musl

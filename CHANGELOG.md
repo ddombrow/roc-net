@@ -10,6 +10,12 @@ Built for Roc `0.1.0-RC2` (0.7.0 was built for
 `nightly-2026-09-29-7f11a82`). Apps must move to the new compiler: change
 `roc: "..."` in the app header to `"0.1.0-RC2"`.
 
+Known issue: Roc 0.1.0-RC2's default build (`--opt=speed`) miscompiles some
+programs that pass values between tasks or through channels (a wrong value,
+or a crash). Build with `roc build --opt=size` until a fixed compiler is
+out; running with `roc app.roc` isn't affected. See
+`tests/specialization_bug`.
+
 Breaking:
 
 - **`scope.spawn!` is now `scope.start!`.** Roc 0.1.0 warns when a type's
